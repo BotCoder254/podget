@@ -39,6 +39,12 @@ func main() {
 	episodeService := services.NewEpisodeService(db.Database)
 	rssService := services.NewRSSService(db.Database, podcastService, episodeService)
 	dashboardService := services.NewDashboardService(db.Database)
+	searchService := services.NewSearchService(db)
+
+	// Ensure search indexes are created
+	if err := searchService.EnsureSearchIndexes(context.Background()); err != nil {
+		log.Printf("Warning: Failed to create search indexes: %v", err)
+	}
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authService)
@@ -47,6 +53,7 @@ func main() {
 	publicHandler := handlers.NewPublicHandler(podcastService, rssService)
 	dashboardHandler := handlers.NewDashboardHandler(dashboardService)
 	uploadHandler := handlers.NewUploadHandler()
+	searchHandler := handlers.NewSearchHandler(searchService)
 
 	// Initialize Gin router
 	r := gin.Default()
@@ -101,6 +108,15 @@ func main() {
 		auth.POST("/login", authHandler.Login)
 		auth.POST("/refresh", authHandler.RefreshToken)
 		auth.POST("/logout", middleware.RequireAuth(authService), authHandler.Logout)
+	}
+
+	// Search routes (public)
+	search := r.Group("/v1/search")
+	{
+		search.GET("", searchHandler.Search)
+		search.GET("/suggestions", searchHandler.GetSuggestions)
+		search.GET("/categories", searchHandler.GetCategories)
+		search.GET("/languages", searchHandler.GetLanguages)
 	}
 
 	// Protected routes (require authentication)

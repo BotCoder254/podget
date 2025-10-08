@@ -1,4 +1,7 @@
-import { apiClient } from './api';
+import { apiClient, searchApi } from './api';
+
+// Re-export the search API for easy access
+export { searchApi };
 
 // Auth service
 export const authService = {

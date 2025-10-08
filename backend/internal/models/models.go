@@ -324,3 +324,51 @@ type EpisodeLike struct {
 type CommentReply struct {
 	Content string `json:"content" binding:"required"`
 }
+
+// SearchRequest represents a search request
+type SearchRequest struct {
+	Query      string   `form:"q" binding:"required"`
+	Type       string   `form:"type,omitempty"` // podcast, episode, all
+	Category   string   `form:"category,omitempty"`
+	Language   string   `form:"language,omitempty"`
+	Explicit   *bool    `form:"explicit,omitempty"`
+	SortBy     string   `form:"sort,omitempty"` // relevance, newest, popular, alphabetical
+	Limit      int      `form:"limit,omitempty"`
+	Skip       int      `form:"skip,omitempty"`
+}
+
+// SearchResponse represents search results
+type SearchResponse struct {
+	Podcasts []PodcastSearchResult `json:"podcasts"`
+	Episodes []EpisodeSearchResult `json:"episodes"`
+	Total    int                   `json:"total"`
+	Query    string                `json:"query"`
+}
+
+// PodcastSearchResult represents a podcast in search results
+type PodcastSearchResult struct {
+	ID               string  `json:"id"`
+	Title            string  `json:"title"`
+	Slug             string  `json:"slug"`
+	Description      string  `json:"description"`
+	ShortDescription string  `json:"shortDescription"`
+	ArtworkURL       string  `json:"artworkUrl"`
+	Category         string  `json:"category"`
+	Language         string  `json:"language"`
+	EpisodeCount     int     `json:"episodeCount"`
+	Score            float64 `json:"score"`
+	CreatedAt        string  `json:"createdAt"`
+}
+
+// EpisodeSearchResult represents an episode in search results
+type EpisodeSearchResult struct {
+	ID           string  `json:"id"`
+	Title        string  `json:"title"`
+	Slug         string  `json:"slug"`
+	Description  string  `json:"description"`
+	PodcastID    string  `json:"podcastId"`
+	PodcastTitle string  `json:"podcastTitle"`
+	Duration     int     `json:"duration"`
+	PublishedAt  string  `json:"publishedAt"`
+	Score        float64 `json:"score"`
+}

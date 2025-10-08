@@ -65,9 +65,12 @@ class ApiClient {
   // GET request
   get(endpoint, params = {}) {
     const url = new URL(endpoint, this.baseURL);
-    Object.keys(params).forEach(key => 
-      params[key] && url.searchParams.append(key, params[key])
-    );
+    Object.keys(params).forEach(key => {
+      const value = params[key];
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.append(key, value);
+      }
+    });
     
     return this.request(url.pathname + url.search);
   }
@@ -325,4 +328,50 @@ export const subscriptionApi = {
   // Get user subscriptions (their library)
   getUserSubscriptions: () =>
     apiClient.get('/v1/users/subscriptions'),
+};
+
+// Search API
+export const searchApi = {
+  // Comprehensive search
+  search: (params = {}) => {
+    // Filter out undefined, null, and empty string values
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([key, value]) => 
+        value !== undefined && value !== null && value !== ''
+      )
+    );
+    return apiClient.get('/v1/search', cleanParams);
+  },
+  
+  // Get search suggestions
+  getSuggestions: (query, limit = 5) =>
+    apiClient.get(`/v1/search/suggestions?q=${encodeURIComponent(query)}&limit=${limit}`),
+  
+  // Get available categories
+  getCategories: () =>
+    apiClient.get('/v1/search/categories'),
+  
+  // Get available languages  
+  getLanguages: () =>
+    apiClient.get('/v1/search/languages'),
+  
+  // Search podcasts only
+  searchPodcasts: (params = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries({ ...params, type: 'podcast' }).filter(([key, value]) => 
+        value !== undefined && value !== null && value !== ''
+      )
+    );
+    return apiClient.get('/v1/search', cleanParams);
+  },
+  
+  // Search episodes only
+  searchEpisodes: (params = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries({ ...params, type: 'episode' }).filter(([key, value]) => 
+        value !== undefined && value !== null && value !== ''
+      )
+    );
+    return apiClient.get('/v1/search', cleanParams);
+  },
 };

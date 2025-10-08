@@ -20,6 +20,7 @@ import EpisodesList from './pages/EpisodesList';
 import EpisodePlayer from './pages/EpisodePlayer';
 import Library from './pages/Library';
 import DiscoverPage from './pages/DiscoverPage';
+import SearchPage from './pages/SearchPage';
 
 // Create a client
 const queryClient = new QueryClient({
@@ -63,6 +64,12 @@ function App() {
               <Route path="/discover" element={
                 <Layout>
                   <DiscoverPage />
+                </Layout>
+              } />
+              
+              <Route path="/search" element={
+                <Layout>
+                  <SearchPage />
                 </Layout>
               } />
               
