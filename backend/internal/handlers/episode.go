@@ -401,3 +401,183 @@ func (h *EpisodeHandler) RecordPlay(c *gin.Context) {
 		"duration": duration,
 	})
 }
+
+// GetEpisodeFeedback handles GET /v1/episodes/:id/feedback
+func (h *EpisodeHandler) GetEpisodeFeedback(c *gin.Context) {
+	episodeID := c.Param("id")
+	if episodeID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Episode ID is required",
+		})
+		return
+	}
+
+	feedback, err := h.episodeService.GetEpisodeFeedback(c.Request.Context(), episodeID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to get feedback",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": feedback,
+	})
+}
+
+// SubmitFeedback handles POST /v1/episodes/:id/feedback
+func (h *EpisodeHandler) SubmitFeedback(c *gin.Context) {
+	episodeID := c.Param("id")
+	if episodeID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Episode ID is required",
+		})
+		return
+	}
+
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "User authentication required",
+		})
+		return
+	}
+
+	var req models.FeedbackRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "Invalid request data",
+			"details": err.Error(),
+		})
+		return
+	}
+
+	// Validate request
+	if req.Rating == nil && req.Content == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Either rating or content is required",
+		})
+		return
+	}
+
+	if req.Rating != nil && (*req.Rating < 1 || *req.Rating > 5) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Rating must be between 1 and 5",
+		})
+		return
+	}
+
+	feedback, err := h.episodeService.SubmitFeedback(c.Request.Context(), episodeID, userID, &req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to submit feedback",
+		})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"data": feedback,
+	})
+}
+
+// ToggleLike handles POST /v1/episodes/:id/like
+func (h *EpisodeHandler) ToggleLike(c *gin.Context) {
+	episodeID := c.Param("id")
+	if episodeID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Episode ID is required",
+		})
+		return
+	}
+
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "User authentication required",
+		})
+		return
+	}
+
+	liked, err := h.episodeService.ToggleLike(c.Request.Context(), episodeID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to toggle like",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"liked": liked,
+	})
+}
+
+// ReplyToComment handles POST /v1/feedback/:id/reply
+func (h *EpisodeHandler) ReplyToComment(c *gin.Context) {
+	commentID := c.Param("id")
+	if commentID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Comment ID is required",
+		})
+		return
+	}
+
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "User authentication required",
+		})
+		return
+	}
+
+	var req models.CommentReply
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "Invalid request data",
+			"details": err.Error(),
+		})
+		return
+	}
+
+	reply, err := h.episodeService.ReplyToComment(c.Request.Context(), commentID, userID, req.Content)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to post reply",
+		})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"data": reply,
+	})
+}
+
+// FlagComment handles POST /v1/feedback/:id/flag
+func (h *EpisodeHandler) FlagComment(c *gin.Context) {
+	commentID := c.Param("id")
+	if commentID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Comment ID is required",
+		})
+		return
+	}
+
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "User authentication required",
+		})
+		return
+	}
+
+	err := h.episodeService.FlagComment(c.Request.Context(), commentID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to flag comment",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Comment flagged successfully",
+	})
+}

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { useAudio } from '../context/AudioContext';
 import {
   Plus,
   Play,
@@ -26,6 +27,27 @@ const EpisodesList = () => {
   const { podcastId } = useParams();
   const [includeUnpublished, setIncludeUnpublished] = useState(true);
   const [selectedEpisodes, setSelectedEpisodes] = useState([]);
+  
+  // Audio player context
+  const { currentEpisode, playerState, actions, PLAYER_STATES } = useAudio();
+
+  // Handle playing an episode
+  const handlePlayEpisode = async (episode, event) => {
+    event.stopPropagation(); // Prevent navigation when clicking play
+    
+    const isCurrentEpisode = currentEpisode?.id === episode.id;
+    const isPlaying = isCurrentEpisode && playerState === PLAYER_STATES.PLAYING;
+    
+    if (isCurrentEpisode && isPlaying) {
+      actions.pause();
+    } else if (isCurrentEpisode && !isPlaying) {
+      actions.play();
+    } else {
+      // Load new episode
+      await actions.loadEpisode(episode, podcast?.data);
+      actions.play();
+    }
+  };
 
   // Get podcast info
   const { data: podcast } = useQuery({
@@ -218,7 +240,7 @@ const EpisodesList = () => {
                 className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 hover:shadow-xl transition-shadow"
               >
                 <div className="flex items-start justify-between">
-                  <div className="flex-1">
+                  <div className="flex-1 cursor-pointer" onClick={() => navigate(`/episodes/${episode.id}`)}>
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center space-x-3 mb-2">
@@ -284,9 +306,31 @@ const EpisodesList = () => {
 
                       {/* Actions */}
                       <div className="flex items-center space-x-2 ml-4">
+                        {/* Play button - only show for published episodes */}
+                        {episode.isPublished && episode.audioUrl && (
+                          <button
+                            onClick={(e) => handlePlayEpisode(episode, e)}
+                            className={`p-2 rounded-lg transition-colors ${
+                              currentEpisode?.id === episode.id && playerState === PLAYER_STATES.PLAYING
+                                ? 'text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900'
+                                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                            }`}
+                            title={currentEpisode?.id === episode.id && playerState === PLAYER_STATES.PLAYING ? 'Pause' : 'Play'}
+                          >
+                            {currentEpisode?.id === episode.id && playerState === PLAYER_STATES.PLAYING ? (
+                              <Pause className="h-4 w-4" />
+                            ) : (
+                              <Play className="h-4 w-4" />
+                            )}
+                          </button>
+                        )}
+                        
                         {!episode.isPublished && episode.status === 'draft' && (
                           <button
-                            onClick={() => handlePublishEpisode(episode.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePublishEpisode(episode.id);
+                            }}
                             disabled={publishEpisodeMutation.isLoading}
                             className="p-2 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900 rounded-lg transition-colors"
                             title="Publish episode"
@@ -296,7 +340,10 @@ const EpisodesList = () => {
                         )}
                         
                         <button
-                          onClick={() => navigate(`/episodes/${episode.id}/edit`)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/episodes/${episode.id}/edit`);
+                          }}
                           className="p-2 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900 rounded-lg transition-colors"
                           title="Edit episode"
                         >
@@ -304,7 +351,10 @@ const EpisodesList = () => {
                         </button>
                         
                         <button
-                          onClick={() => navigate(`/episodes/${episode.id}/analytics`)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/episodes/${episode.id}/analytics`);
+                          }}
                           className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900 rounded-lg transition-colors"
                           title="View analytics"
                         >
@@ -312,7 +362,10 @@ const EpisodesList = () => {
                         </button>
                         
                         <button
-                          onClick={() => handleDeleteEpisode(episode.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEpisode(episode.id);
+                          }}
                           disabled={deleteEpisodeMutation.isLoading}
                           className="p-2 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900 rounded-lg transition-colors"
                           title="Delete episode"

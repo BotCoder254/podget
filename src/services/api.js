@@ -272,4 +272,40 @@ export const episodeApi = {
       position, 
       duration 
     }),
+  
+  // Play tracking with detailed heartbeat
+  trackPlay: (episodeId, playData) =>
+    apiClient.post(`/v1/episodes/${episodeId}/play`, playData),
+  
+  // Episode feedback
+  getEpisodeFeedback: (episodeId) =>
+    apiClient.get(`/v1/episodes/${episodeId}/feedback`),
+  
+  submitFeedback: (episodeId, feedbackData) =>
+    apiClient.post(`/v1/episodes/${episodeId}/feedback`, feedbackData),
+  
+  replyToComment: (commentId, content) =>
+    apiClient.post(`/v1/feedback/${commentId}/reply`, { content }),
+  
+  flagComment: (commentId) =>
+    apiClient.post(`/v1/feedback/${commentId}/flag`),
+  
+  // Episode interactions
+  toggleLike: (episodeId) =>
+    apiClient.post(`/v1/episodes/${episodeId}/like`),
+};
+
+// Subscription API
+export const subscriptionApi = {
+  // Subscribe to a podcast
+  subscribe: (podcastId) =>
+    apiClient.post(`/v1/podcasts/${podcastId}/subscribe`),
+  
+  // Unsubscribe from a podcast
+  unsubscribe: (podcastId) =>
+    apiClient.delete(`/v1/podcasts/${podcastId}/subscribe`),
+  
+  // Get user subscriptions (their library)
+  getUserSubscriptions: () =>
+    apiClient.get('/v1/users/subscriptions'),
 };

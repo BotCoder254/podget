@@ -202,3 +202,97 @@ func (h *PodcastHandler) UploadEpisodeAudio(c *gin.Context) {
 		"error": "Audio upload not yet implemented",
 	})
 }
+
+// SubscribeToPodcast handles POST /v1/podcasts/:id/subscribe
+func (h *PodcastHandler) SubscribeToPodcast(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Authentication required",
+		})
+		return
+	}
+
+	podcastID := c.Param("id")
+	if podcastID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Podcast ID is required",
+		})
+		return
+	}
+
+	err := h.podcastService.SubscribeToPodcast(c.Request.Context(), userID, podcastID)
+	if err != nil {
+		if err.Error() == "already subscribed" {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": "Already subscribed to this podcast",
+			})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to subscribe to podcast",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Successfully subscribed to podcast",
+	})
+}
+
+// UnsubscribeFromPodcast handles DELETE /v1/podcasts/:id/subscribe
+func (h *PodcastHandler) UnsubscribeFromPodcast(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Authentication required",
+		})
+		return
+	}
+
+	podcastID := c.Param("id")
+	if podcastID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Podcast ID is required",
+		})
+		return
+	}
+
+	err := h.podcastService.UnsubscribeFromPodcast(c.Request.Context(), userID, podcastID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to unsubscribe from podcast",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Successfully unsubscribed from podcast",
+	})
+}
+
+// GetUserSubscriptions handles GET /v1/users/:id/subscriptions
+func (h *PodcastHandler) GetUserSubscriptions(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Authentication required",
+		})
+		return
+	}
+
+	subscriptions, err := h.podcastService.GetUserSubscriptions(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch subscriptions",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": subscriptions,
+		"meta": gin.H{
+			"total": len(subscriptions),
+		},
+	})
+}

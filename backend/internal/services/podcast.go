@@ -280,6 +280,128 @@ func (s *PodcastService) getLatestEpisode(ctx context.Context, podcastID primiti
 	return &episode, nil
 }
 
+// SubscribeToPodcast subscribes a user to a podcast
+func (s *PodcastService) SubscribeToPodcast(ctx context.Context, userID, podcastID string) error {
+	userObjID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return fmt.Errorf("invalid user ID: %w", err)
+	}
+
+	podcastObjID, err := primitive.ObjectIDFromHex(podcastID)
+	if err != nil {
+		return fmt.Errorf("invalid podcast ID: %w", err)
+	}
+
+	// Check if already subscribed
+	existingSubscription := &models.PodcastSubscription{}
+	err = s.db.Database.Collection("podcast_subscriptions").FindOne(ctx, bson.M{
+		"user_id":    userObjID,
+		"podcast_id": podcastObjID,
+	}).Decode(existingSubscription)
+
+	if err == nil {
+		return fmt.Errorf("already subscribed")
+	}
+
+	// Create new subscription
+	subscription := &models.PodcastSubscription{
+		UserID:    userObjID,
+		PodcastID: podcastObjID,
+		CreatedAt: time.Now(),
+	}
+
+	_, err = s.db.Database.Collection("podcast_subscriptions").InsertOne(ctx, subscription)
+	if err != nil {
+		return fmt.Errorf("failed to create subscription: %w", err)
+	}
+
+	return nil
+}
+
+// UnsubscribeFromPodcast unsubscribes a user from a podcast
+func (s *PodcastService) UnsubscribeFromPodcast(ctx context.Context, userID, podcastID string) error {
+	userObjID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return fmt.Errorf("invalid user ID: %w", err)
+	}
+
+	podcastObjID, err := primitive.ObjectIDFromHex(podcastID)
+	if err != nil {
+		return fmt.Errorf("invalid podcast ID: %w", err)
+	}
+
+	_, err = s.db.Database.Collection("podcast_subscriptions").DeleteOne(ctx, bson.M{
+		"user_id":    userObjID,
+		"podcast_id": podcastObjID,
+	})
+
+	if err != nil {
+		return fmt.Errorf("failed to unsubscribe: %w", err)
+	}
+
+	return nil
+}
+
+// GetUserSubscriptions gets all podcasts a user is subscribed to
+func (s *PodcastService) GetUserSubscriptions(ctx context.Context, userID string) ([]models.PodcastSummaryDTO, error) {
+	userObjID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid user ID: %w", err)
+	}
+
+	// Aggregate to get subscribed podcasts with their details
+	pipeline := []bson.M{
+		{
+			"$match": bson.M{
+				"user_id": userObjID,
+			},
+		},
+		{
+			"$lookup": bson.M{
+				"from":         "podcasts",
+				"localField":   "podcast_id",
+				"foreignField": "_id",
+				"as":           "podcast",
+			},
+		},
+		{
+			"$unwind": "$podcast",
+		},
+		{
+			"$project": bson.M{
+				"_id":              "$podcast._id",
+				"title":            "$podcast.title",
+				"slug":             "$podcast.slug",
+				"description":      "$podcast.description",
+				"short_description": "$podcast.short_description",
+				"artwork_url":      "$podcast.artwork_url",
+				"category":         "$podcast.category",
+				"episode_count":    "$podcast.episode_count",
+				"created_at":       "$podcast.created_at",
+				"subscribed_at":    "$created_at",
+			},
+		},
+		{
+			"$sort": bson.M{
+				"subscribed_at": -1,
+			},
+		},
+	}
+
+	cursor, err := s.db.Database.Collection("podcast_subscriptions").Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, fmt.Errorf("failed to aggregate subscriptions: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var subscriptions []models.PodcastSummaryDTO
+	if err = cursor.All(ctx, &subscriptions); err != nil {
+		return nil, fmt.Errorf("failed to decode subscriptions: %w", err)
+	}
+
+	return subscriptions, nil
+}
+
 func generateSlugFromTitle(title string) string {
 	// Simple slug generation
 	slug := strings.ToLower(title)

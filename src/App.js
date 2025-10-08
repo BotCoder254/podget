@@ -5,9 +5,11 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 import { AuthProvider } from './context/AuthContext';
+import { AudioProvider } from './context/AudioContext';
 import Layout from './components/layout/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
+import PersistentPlayer from './components/ui/PersistentPlayer';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
@@ -15,6 +17,8 @@ import PodcastsList from './pages/PodcastsList';
 import CreatePodcast from './pages/CreatePodcast';
 import EpisodeComposer from './pages/EpisodeComposer';
 import EpisodesList from './pages/EpisodesList';
+import EpisodePlayer from './pages/EpisodePlayer';
+import Library from './pages/Library';
 
 // Create a client
 const queryClient = new QueryClient({
@@ -32,8 +36,9 @@ function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <Router>
-            <div className="App">
+          <AudioProvider>
+            <Router>
+              <div className="App">
               <Routes>
               {/* Public Routes */}
               <Route path="/" element={
@@ -70,14 +75,7 @@ function App() {
               <Route path="/library" element={
                 <ProtectedRoute>
                   <Layout>
-                    <div className="p-8">
-                      <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-                        Your Library
-                      </h1>
-                      <p className="text-gray-600 dark:text-gray-400 mt-4">
-                        Manage your podcast subscriptions and favorites.
-                      </p>
-                    </div>
+                    <Library />
                   </Layout>
                 </ProtectedRoute>
               } />
@@ -134,7 +132,17 @@ function App() {
                   </div>
                 </Layout>
               } />
+
+              {/* Episode Player Route */}
+              <Route path="/episodes/:episodeId" element={
+                <Layout>
+                  <EpisodePlayer />
+                </Layout>
+              } />
             </Routes>
+
+            {/* Persistent Player - appears on all pages */}
+            <PersistentPlayer />
 
             {/* Toast Notifications */}
             <ToastContainer
@@ -150,9 +158,10 @@ function App() {
               theme="light"
               className="z-50"
             />
-          </div>
+              </div>
             </Router>
-          </AuthProvider>
+          </AudioProvider>
+        </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     );

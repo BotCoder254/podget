@@ -3,6 +3,7 @@ import { Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useFeaturedPodcasts } from '../../hooks/useApi';
 import ErrorBoundary from '../ErrorBoundary';
+import FollowButton from './FollowButton';
 
 const FeaturedCarousel = () => {
   const [currentIndex, setCurrentIndex] = React.useState(0);
@@ -190,13 +191,11 @@ const FeaturedCarousel = () => {
                       {podcast.episodeCount} episodes
                     </span>
                     
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      className="text-primary-500 hover:text-primary-600 font-medium text-sm"
-                    >
-                      Listen Now
-                    </motion.button>
+                    <FollowButton 
+                      podcastId={podcast.id} 
+                      size="sm" 
+                      variant="minimal"
+                    />
                   </div>
                 </div>
               </motion.div>

@@ -58,6 +58,8 @@ type Episode struct {
 	Transcript      string              `bson:"transcript,omitempty" json:"transcript,omitempty"`
 	AudioURL        string              `bson:"audio_url,omitempty" json:"audioUrl,omitempty"`
 	S3Key           string              `bson:"s3_key,omitempty" json:"s3Key,omitempty"`
+	CDNUrl          string              `bson:"cdn_url,omitempty" json:"cdnUrl,omitempty"`
+	StreamingUrl    string              `bson:"streaming_url,omitempty" json:"streamingUrl,omitempty"`
 	Duration        int                 `bson:"duration,omitempty" json:"duration,omitempty"` // in seconds
 	EpisodeNumber   int                 `bson:"episode_number" json:"episodeNumber"`
 	Season          int                 `bson:"season,omitempty" json:"season,omitempty"`
@@ -69,13 +71,19 @@ type Episode struct {
 	Tags            []string            `bson:"tags,omitempty" json:"tags,omitempty"`
 	ChapterMarkers  []ChapterMarker     `bson:"chapter_markers,omitempty" json:"chapterMarkers,omitempty"`
 	WaveformURL     string              `bson:"waveform_url,omitempty" json:"waveformUrl,omitempty"`
+	PlayCount       int64               `bson:"play_count,omitempty" json:"playCount,omitempty"`
+	LikeCount       int64               `bson:"like_count,omitempty" json:"likeCount,omitempty"`
+	CommentCount    int64               `bson:"comment_count,omitempty" json:"commentCount,omitempty"`
+	AverageRating   float64             `bson:"average_rating,omitempty" json:"averageRating,omitempty"`
+	UserHasLiked    bool                `bson:"-" json:"userHasLiked,omitempty"` // Runtime field, not stored
 	CreatedAt       time.Time           `bson:"created_at" json:"createdAt"`
 	UpdatedAt       time.Time           `bson:"updated_at" json:"updatedAt"`
 }
 
 // ChapterMarker represents a chapter marker in an episode
 type ChapterMarker struct {
-	Timestamp int    `bson:"timestamp" json:"timestamp"` // in seconds
+	StartTime int    `bson:"startTime" json:"startTime"` // in seconds
+	EndTime   int    `bson:"endTime,omitempty" json:"endTime,omitempty"` // in seconds
 	Title     string `bson:"title" json:"title"`
 }
 
@@ -195,23 +203,22 @@ type PlayAggregate struct {
 	UpdatedAt time.Time          `bson:"updated_at" json:"updatedAt"`
 }
 
-// Feedback represents user feedback/ratings
-type Feedback struct {
-	ID        primitive.ObjectID `bson:"_id,omitempty" json:"id"`
-	TenantID  primitive.ObjectID `bson:"tenant_id" json:"tenantId"`
-	EpisodeID primitive.ObjectID `bson:"episode_id" json:"episodeId"`
-	UserID    primitive.ObjectID `bson:"user_id,omitempty" json:"userId,omitempty"`
-	Rating    float64            `bson:"rating" json:"rating"` // 1-5 scale
-	Comment   string             `bson:"comment,omitempty" json:"comment,omitempty"`
-	CreatedAt time.Time          `bson:"created_at" json:"createdAt"`
-}
 
-// Subscription represents user subscriptions
+
+// Subscription represents user subscriptions (for email lists etc)
 type Subscription struct {
 	ID        primitive.ObjectID `bson:"_id,omitempty" json:"id"`
 	TenantID  primitive.ObjectID `bson:"tenant_id" json:"tenantId"`
 	UserID    primitive.ObjectID `bson:"user_id,omitempty" json:"userId,omitempty"`
 	Email     string             `bson:"email,omitempty" json:"email,omitempty"`
+	CreatedAt time.Time          `bson:"created_at" json:"createdAt"`
+}
+
+// PodcastSubscription represents user podcast follows/subscriptions
+type PodcastSubscription struct {
+	ID        primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	UserID    primitive.ObjectID `bson:"user_id" json:"userId"`
+	PodcastID primitive.ObjectID `bson:"podcast_id" json:"podcastId"`
 	CreatedAt time.Time          `bson:"created_at" json:"createdAt"`
 }
 
@@ -239,4 +246,81 @@ type TopEpisode struct {
 	ArtworkURL string  `json:"artworkUrl,omitempty"`
 	PlaysCount int     `json:"plays_count"`
 	AvgRating  float64 `json:"avg_rating"`
+}
+
+// PlayEvent represents a play tracking event
+type PlayEvent struct {
+	ID          primitive.ObjectID `bson:"_id,omitempty" json:"id,omitempty"`
+	EpisodeID   primitive.ObjectID `bson:"episodeId" json:"episodeId"`
+	PodcastID   primitive.ObjectID `bson:"podcastId" json:"podcastId"`
+	UserID      primitive.ObjectID `bson:"userId,omitempty" json:"userId,omitempty"`
+	SessionID   string             `bson:"sessionId" json:"sessionId"`
+	EventType   string             `bson:"eventType" json:"eventType"` // start, heartbeat, pause, completed
+	Position    float64            `bson:"position" json:"position"`
+	Duration    float64            `bson:"duration" json:"duration"`
+	Timestamp   time.Time          `bson:"timestamp" json:"timestamp"`
+	UserAgent   string             `bson:"userAgent,omitempty" json:"userAgent,omitempty"`
+	IPAddress   string             `bson:"ipAddress,omitempty" json:"ipAddress,omitempty"`
+	CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`
+}
+
+// PlayEventRequest represents play tracking request
+type PlayEventRequest struct {
+	EventType string    `json:"eventType" binding:"required"`
+	Position  float64   `json:"position"`
+	Duration  float64   `json:"duration"`
+	SessionID string    `json:"sessionId"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+// Feedback represents episode feedback/comment
+type Feedback struct {
+	ID              primitive.ObjectID   `bson:"_id,omitempty" json:"id,omitempty"`
+	EpisodeID       primitive.ObjectID   `bson:"episodeId" json:"episodeId"`
+	PodcastID       primitive.ObjectID   `bson:"podcastId" json:"podcastId"`
+	UserID          primitive.ObjectID   `bson:"userId,omitempty" json:"userId,omitempty"`
+	UserDisplayName string               `bson:"userDisplayName" json:"userDisplayName"`
+	Rating          *int                 `bson:"rating,omitempty" json:"rating,omitempty"`
+	Content         string               `bson:"content" json:"content"`
+	Tags            []string             `bson:"tags,omitempty" json:"tags,omitempty"`
+	ParentID        *primitive.ObjectID  `bson:"parentId,omitempty" json:"parentId,omitempty"`
+	Replies         []Feedback           `bson:"replies,omitempty" json:"replies,omitempty"`
+	Flagged         bool                 `bson:"flagged" json:"flagged"`
+	Approved        bool                 `bson:"approved" json:"approved"`
+	CreatedAt       time.Time            `bson:"createdAt" json:"createdAt"`
+	UpdatedAt       time.Time            `bson:"updatedAt" json:"updatedAt"`
+}
+
+// FeedbackRequest represents feedback submission request
+type FeedbackRequest struct {
+	Rating  *int     `json:"rating,omitempty"`
+	Content string   `json:"content,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
+}
+
+// FeedbackStats represents aggregated feedback statistics
+type FeedbackStats struct {
+	TotalComments   int     `json:"totalComments"`
+	TotalRatings    int     `json:"totalRatings"`
+	AverageRating   float64 `json:"averageRating"`
+	RatingBreakdown map[int]int `json:"ratingBreakdown"`
+}
+
+// FeedbackResponse represents feedback API response
+type FeedbackResponse struct {
+	Comments []Feedback    `json:"comments"`
+	Stats    FeedbackStats `json:"stats"`
+}
+
+// EpisodeLike represents user likes for episodes
+type EpisodeLike struct {
+	ID        primitive.ObjectID `bson:"_id,omitempty" json:"id,omitempty"`
+	EpisodeID primitive.ObjectID `bson:"episodeId" json:"episodeId"`
+	UserID    primitive.ObjectID `bson:"userId" json:"userId"`
+	CreatedAt time.Time          `bson:"createdAt" json:"createdAt"`
+}
+
+// CommentReply represents reply to feedback
+type CommentReply struct {
+	Content string `json:"content" binding:"required"`
 }

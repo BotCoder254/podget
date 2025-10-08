@@ -55,7 +55,8 @@ func main() {
 	config := cors.DefaultConfig()
 	config.AllowOrigins = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
 	config.AllowMethods = []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"}
-	config.AllowHeaders = []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With"}
+	config.AllowHeaders = []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Range"}
+	config.ExposeHeaders = []string{"Content-Range", "Accept-Ranges", "Content-Length"}
 	config.AllowCredentials = true
 	r.Use(cors.New(config))
 
@@ -74,10 +75,15 @@ func main() {
 		public.GET("/search/episodes", publicHandler.SearchEpisodes)
 	}
 
+	// Simple RSS feed route for external consumption
+	r.GET("/r/:id.xml", publicHandler.GetSimpleRSSFeed)
+
 	// Upload routes (public for direct uploads with presigned URLs)
 	uploads := r.Group("/v1/uploads")
 	{
 		uploads.PUT("/direct/*path", uploadHandler.HandleUpload)
+		uploads.GET("/file/*path", uploadHandler.ServeFile)    // For regular file serving
+		uploads.GET("/stream/*path", uploadHandler.StreamFile) // For range request streaming
 	}
 
 	// Auth routes
@@ -117,9 +123,19 @@ func main() {
 			podcasts.PUT("/:id", podcastHandler.UpdatePodcast)
 			podcasts.DELETE("/:id", podcastHandler.DeletePodcast)
 
+			// Subscription management
+			podcasts.POST("/:id/subscribe", podcastHandler.SubscribeToPodcast)
+			podcasts.DELETE("/:id/subscribe", podcastHandler.UnsubscribeFromPodcast)
+
 			// Episode management for a podcast
 			podcasts.GET("/:id/episodes", episodeHandler.GetPodcastEpisodes)
 			podcasts.POST("/:id/episodes", episodeHandler.CreateEpisode)
+		}
+
+		// User management
+		users := v1.Group("/users")
+		{
+			users.GET("/subscriptions", podcastHandler.GetUserSubscriptions)
 		}
 
 		// Episode management (direct episode access)
@@ -130,6 +146,16 @@ func main() {
 			episodes.DELETE("/:id", episodeHandler.DeleteEpisode)
 			episodes.POST("/:id/publish", episodeHandler.PublishEpisode)
 			episodes.POST("/:id/play", episodeHandler.RecordPlay)
+			episodes.GET("/:id/feedback", episodeHandler.GetEpisodeFeedback)
+			episodes.POST("/:id/feedback", middleware.RequireAuth(authService), episodeHandler.SubmitFeedback)
+			episodes.POST("/:id/like", middleware.RequireAuth(authService), episodeHandler.ToggleLike)
+		}
+		
+		// Feedback management
+		feedback := v1.Group("/feedback", middleware.RequireAuth(authService))
+		{
+			feedback.POST("/:id/reply", episodeHandler.ReplyToComment)
+			feedback.POST("/:id/flag", episodeHandler.FlagComment)
 		}
 	}
 

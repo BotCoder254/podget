@@ -180,3 +180,28 @@ func (h *PublicHandler) GetRSSFeed(c *gin.Context) {
 	c.Header("Cache-Control", "public, max-age=3600") // Cache for 1 hour
 	c.String(http.StatusOK, rssContent)
 }
+
+// GetSimpleRSSFeed handles GET /r/:id.xml - Simple public RSS endpoint
+func (h *PublicHandler) GetSimpleRSSFeed(c *gin.Context) {
+	podcastID := c.Param("id")
+	if podcastID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Podcast ID is required",
+		})
+		return
+	}
+
+	// Generate RSS feed
+	rssContent, err := h.rssService.GenerateRSSFeed(c.Request.Context(), podcastID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to generate RSS feed",
+		})
+		return
+	}
+
+	// Set appropriate headers for RSS
+	c.Header("Content-Type", "application/rss+xml; charset=utf-8")
+	c.Header("Cache-Control", "public, max-age=3600") // Cache for 1 hour
+	c.String(http.StatusOK, rssContent)
+}

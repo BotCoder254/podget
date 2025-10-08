@@ -137,3 +137,6 @@ export const searchService = {
     return apiClient.get('/public/search/episodes', { q: query, ...params });
   }
 };
+
+// Export subscription API from api.js
+export { subscriptionApi } from './api';
