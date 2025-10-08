@@ -141,8 +141,17 @@ export const podcastApi = {
   // Delete podcast
   deletePodcast: (id) => apiClient.delete(`/v1/podcasts/${id}`),
   
-  // Get public podcasts
+  // Get public podcasts (all or featured)
   getPublicPodcasts: (params = {}) => apiClient.get('/public/podcasts', params),
+  
+  // Get all public podcasts (without featured filter)
+  getAllPublicPodcasts: (params = {}) => apiClient.get('/public/podcasts', { ...params, featured: undefined }),
+  
+  // Search podcasts
+  searchPodcasts: (query, params = {}) => apiClient.get('/public/search/podcasts', { q: query, ...params }),
+  
+  // Get a specific public podcast
+  getPublicPodcast: (id) => apiClient.get(`/public/podcasts/${id}`),
 };
 
 // Upload API methods
@@ -293,6 +302,14 @@ export const episodeApi = {
   // Episode interactions
   toggleLike: (episodeId) =>
     apiClient.post(`/v1/episodes/${episodeId}/like`),
+    
+  // Search episodes
+  searchEpisodes: (query, params = {}) => 
+    apiClient.get('/public/search/episodes', { q: query, ...params }),
+  
+  // Get all public episodes
+  getAllPublicEpisodes: (params = {}) => 
+    apiClient.get('/public/episodes', params),
 };
 
 // Subscription API

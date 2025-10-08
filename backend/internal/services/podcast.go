@@ -402,6 +402,134 @@ func (s *PodcastService) GetUserSubscriptions(ctx context.Context, userID string
 	return subscriptions, nil
 }
 
+// GetAllPublicPodcasts returns all public podcasts with pagination and filtering
+func (s *PodcastService) GetAllPublicPodcasts(ctx context.Context, limit, offset int, category, sort string) ([]models.PodcastSummaryDTO, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20 // Default limit
+	}
+
+	// Build filter for public podcasts
+	filter := bson.M{
+		"is_public": true,
+	}
+
+	// Add category filter if provided
+	if category != "" && category != "all" {
+		filter["category"] = category
+	}
+
+	// Build sort options
+	var sortField bson.D
+	switch sort {
+	case "recent":
+		sortField = bson.D{{Key: "created_at", Value: -1}}
+	case "popular":
+		sortField = bson.D{{Key: "subscriber_count", Value: -1}}
+	case "alphabetical":
+		sortField = bson.D{{Key: "title", Value: 1}}
+	default:
+		sortField = bson.D{{Key: "created_at", Value: -1}} // Default to recent
+	}
+
+	opts := options.Find().
+		SetSort(sortField).
+		SetSkip(int64(offset)).
+		SetLimit(int64(limit))
+
+	cursor, err := s.db.Database.Collection("podcasts").Find(ctx, filter, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to find podcasts: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var podcasts []models.Podcast
+	if err = cursor.All(ctx, &podcasts); err != nil {
+		return nil, fmt.Errorf("failed to decode podcasts: %w", err)
+	}
+
+	// Convert to summary DTOs
+	summaries := make([]models.PodcastSummaryDTO, len(podcasts))
+	for i, podcast := range podcasts {
+		summaries[i] = models.PodcastSummaryDTO{
+			ID:                   podcast.ID.Hex(),
+			Slug:                 podcast.Slug,
+			Title:                podcast.Title,
+			ArtworkURL:           podcast.ArtworkURL,
+			ShortDescription:     podcast.ShortDescription,
+			EpisodeCount:         podcast.EpisodeCount,
+		}
+	}
+
+	return summaries, nil
+}
+
+// GetAllPublicEpisodes returns all public episodes with pagination and filtering
+func (s *PodcastService) GetAllPublicEpisodes(ctx context.Context, limit, offset int, sort string) ([]models.Episode, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20 // Default limit
+	}
+
+	// Build aggregation pipeline to get episodes from public podcasts
+	pipeline := []bson.M{
+		// Lookup podcast info for each episode
+		{
+			"$lookup": bson.M{
+				"from":         "podcasts",
+				"localField":   "podcast_id",
+				"foreignField": "_id",
+				"as":           "podcast",
+			},
+		},
+		// Unwind podcast (should be exactly one)
+		{
+			"$unwind": "$podcast",
+		},
+		// Match only episodes from public podcasts and published episodes
+		{
+			"$match": bson.M{
+				"podcast.is_public": true,
+				"is_published":      true,
+			},
+		},
+	}
+
+	// Add sort stage
+	switch sort {
+	case "recent":
+		pipeline = append(pipeline, bson.M{"$sort": bson.M{"created_at": -1}})
+	case "popular":
+		pipeline = append(pipeline, bson.M{"$sort": bson.M{"play_count": -1}})
+	case "alphabetical":
+		pipeline = append(pipeline, bson.M{"$sort": bson.M{"title": 1}})
+	default:
+		pipeline = append(pipeline, bson.M{"$sort": bson.M{"created_at": -1}}) // Default to recent
+	}
+
+	// Add pagination
+	pipeline = append(pipeline, bson.M{"$skip": offset})
+	pipeline = append(pipeline, bson.M{"$limit": limit})
+
+	// Remove the podcast field from final result (optional, to keep response clean)
+	pipeline = append(pipeline, bson.M{
+		"$project": bson.M{
+			"podcast": 0,
+		},
+	})
+
+	cursor, err := s.db.Database.Collection("episodes").Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, fmt.Errorf("failed to aggregate episodes: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var episodes []models.Episode
+	if err = cursor.All(ctx, &episodes); err != nil {
+		return nil, fmt.Errorf("failed to decode episodes: %w", err)
+	}
+
+	return episodes, nil
+}
+
 func generateSlugFromTitle(title string) string {
 	// Simple slug generation
 	slug := strings.ToLower(title)

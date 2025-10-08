@@ -19,6 +19,7 @@ import EpisodeComposer from './pages/EpisodeComposer';
 import EpisodesList from './pages/EpisodesList';
 import EpisodePlayer from './pages/EpisodePlayer';
 import Library from './pages/Library';
+import DiscoverPage from './pages/DiscoverPage';
 
 // Create a client
 const queryClient = new QueryClient({
@@ -61,14 +62,7 @@ function App() {
               
               <Route path="/discover" element={
                 <Layout>
-                  <div className="p-8">
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-                      Discover Podcasts
-                    </h1>
-                    <p className="text-gray-600 dark:text-gray-400 mt-4">
-                      Explore amazing podcasts from creators around the world.
-                    </p>
-                  </div>
+                  <DiscoverPage />
                 </Layout>
               } />
               

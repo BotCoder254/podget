@@ -68,7 +68,15 @@ func main() {
 	// Public routes (no auth required)
 	public := r.Group("/public")
 	{
-		public.GET("/podcasts", publicHandler.GetFeaturedPodcasts)
+		public.GET("/podcasts", func(c *gin.Context) {
+			// Check if featured query parameter is present
+			if c.Query("featured") == "true" {
+				publicHandler.GetFeaturedPodcasts(c)
+			} else {
+				publicHandler.GetAllPodcasts(c)
+			}
+		})
+		public.GET("/episodes", publicHandler.GetAllEpisodes)
 		public.GET("/podcasts/:id", publicHandler.GetPodcastByID)
 		public.GET("/podcasts/:id/rss", publicHandler.GetRSSFeed)
 		public.GET("/search/podcasts", publicHandler.SearchPodcasts)

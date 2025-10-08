@@ -181,6 +181,91 @@ func (h *PublicHandler) GetRSSFeed(c *gin.Context) {
 	c.String(http.StatusOK, rssContent)
 }
 
+// GetAllPodcasts handles GET /public/podcasts (without featured filter)
+func (h *PublicHandler) GetAllPodcasts(c *gin.Context) {
+	// Parse query parameters
+	limitParam := c.Query("limit")
+	offsetParam := c.Query("offset")
+	categoryParam := c.Query("category")
+	sortParam := c.Query("sort")
+
+	// Parse limit
+	limit := 20 // default
+	if limitParam != "" {
+		if parsedLimit, err := strconv.Atoi(limitParam); err == nil && parsedLimit > 0 {
+			limit = parsedLimit
+		}
+	}
+
+	// Parse offset
+	offset := 0
+	if offsetParam != "" {
+		if parsedOffset, err := strconv.Atoi(offsetParam); err == nil && parsedOffset >= 0 {
+			offset = parsedOffset
+		}
+	}
+
+	// Get all podcasts
+	podcasts, err := h.podcastService.GetAllPublicPodcasts(c.Request.Context(), limit, offset, categoryParam, sortParam)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch podcasts",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": podcasts,
+		"meta": gin.H{
+			"total": len(podcasts),
+			"limit": limit,
+			"offset": offset,
+		},
+	})
+}
+
+// GetAllEpisodes handles GET /public/episodes
+func (h *PublicHandler) GetAllEpisodes(c *gin.Context) {
+	// Parse query parameters
+	limitParam := c.Query("limit")
+	offsetParam := c.Query("offset")
+	sortParam := c.Query("sort")
+
+	// Parse limit
+	limit := 20 // default
+	if limitParam != "" {
+		if parsedLimit, err := strconv.Atoi(limitParam); err == nil && parsedLimit > 0 {
+			limit = parsedLimit
+		}
+	}
+
+	// Parse offset
+	offset := 0
+	if offsetParam != "" {
+		if parsedOffset, err := strconv.Atoi(offsetParam); err == nil && parsedOffset >= 0 {
+			offset = parsedOffset
+		}
+	}
+
+	// Get all episodes
+	episodes, err := h.podcastService.GetAllPublicEpisodes(c.Request.Context(), limit, offset, sortParam)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch episodes",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": episodes,
+		"meta": gin.H{
+			"total": len(episodes),
+			"limit": limit,
+			"offset": offset,
+		},
+	})
+}
+
 // GetSimpleRSSFeed handles GET /r/:id.xml - Simple public RSS endpoint
 func (h *PublicHandler) GetSimpleRSSFeed(c *gin.Context) {
 	podcastID := c.Param("id")
