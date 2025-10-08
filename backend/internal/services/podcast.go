@@ -1,0 +1,295 @@
+package services
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"podget-backend/internal/database"
+	"podget-backend/internal/models"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/options"
+)
+
+type PodcastService struct {
+	db *database.DB
+}
+
+func NewPodcastService(db *database.DB) *PodcastService {
+	return &PodcastService{db: db}
+}
+
+// GetFeaturedPodcasts returns featured podcasts for public display
+func (s *PodcastService) GetFeaturedPodcasts(ctx context.Context, limit int) ([]models.PodcastSummaryDTO, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 8 // Default limit
+	}
+
+	// Find featured podcasts that are public
+	filter := bson.M{
+		"featured":  true,
+		"is_public": true,
+	}
+
+	opts := options.Find().
+		SetSort(bson.D{{Key: "created_at", Value: -1}}).
+		SetLimit(int64(limit))
+
+	cursor, err := s.db.Database.Collection("podcasts").Find(ctx, filter, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to find podcasts: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var podcasts []models.Podcast
+	if err = cursor.All(ctx, &podcasts); err != nil {
+		return nil, fmt.Errorf("failed to decode podcasts: %w", err)
+	}
+
+	// Convert to DTOs with latest episode preview
+	var result []models.PodcastSummaryDTO
+	for _, podcast := range podcasts {
+		dto := models.PodcastSummaryDTO{
+			ID:               podcast.ID.Hex(),
+			Slug:             podcast.Slug,
+			Title:            podcast.Title,
+			ArtworkURL:       podcast.ArtworkURL,
+			ShortDescription: podcast.ShortDescription,
+			EpisodeCount:     podcast.EpisodeCount,
+		}
+
+		// Get latest episode preview
+		latestEpisode, err := s.getLatestEpisode(ctx, podcast.ID)
+		if err == nil && latestEpisode != nil {
+			dto.LatestEpisodePreview = latestEpisode.Title
+		}
+
+		result = append(result, dto)
+	}
+
+	return result, nil
+}
+
+// GetPodcastByID returns a podcast by its ID (public endpoint)
+func (s *PodcastService) GetPodcastByID(ctx context.Context, id string) (*models.Podcast, error) {
+	objectID, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid podcast ID: %w", err)
+	}
+
+	var podcast models.Podcast
+	err = s.db.Database.Collection("podcasts").FindOne(ctx, bson.M{
+		"_id":       objectID,
+		"is_public": true,
+	}).Decode(&podcast)
+	if err != nil {
+		return nil, fmt.Errorf("podcast not found: %w", err)
+	}
+
+	return &podcast, nil
+}
+
+// SearchPodcasts searches for podcasts by query
+func (s *PodcastService) SearchPodcasts(ctx context.Context, query string, limit int) ([]models.PodcastSummaryDTO, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+
+	// Simple text search (in production, use MongoDB text indexes)
+	filter := bson.M{
+		"is_public": true,
+		"$or": []bson.M{
+			{"title": primitive.Regex{Pattern: query, Options: "i"}},
+			{"description": primitive.Regex{Pattern: query, Options: "i"}},
+		},
+	}
+
+	opts := options.Find().
+		SetLimit(int64(limit)).
+		SetSort(bson.D{{Key: "created_at", Value: -1}})
+
+	cursor, err := s.db.Database.Collection("podcasts").Find(ctx, filter, opts)
+	if err != nil {
+		return nil, fmt.Errorf("search failed: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var podcasts []models.Podcast
+	if err = cursor.All(ctx, &podcasts); err != nil {
+		return nil, fmt.Errorf("failed to decode podcasts: %w", err)
+	}
+
+	// Convert to DTOs
+	var result []models.PodcastSummaryDTO
+	for _, podcast := range podcasts {
+		result = append(result, models.PodcastSummaryDTO{
+			ID:               podcast.ID.Hex(),
+			Slug:             podcast.Slug,
+			Title:            podcast.Title,
+			ArtworkURL:       podcast.ArtworkURL,
+			ShortDescription: podcast.ShortDescription,
+			EpisodeCount:     podcast.EpisodeCount,
+		})
+	}
+
+	return result, nil
+}
+
+// SearchEpisodes searches for episodes by query
+func (s *PodcastService) SearchEpisodes(ctx context.Context, query string, limit int) ([]models.Episode, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+
+	// First get public podcast IDs
+	podcastCursor, err := s.db.Database.Collection("podcasts").Find(ctx, bson.M{"is_public": true}, options.Find().SetProjection(bson.M{"_id": 1}))
+	if err != nil {
+		return nil, fmt.Errorf("failed to get public podcasts: %w", err)
+	}
+	defer podcastCursor.Close(ctx)
+
+	var podcastIDs []primitive.ObjectID
+	for podcastCursor.Next(ctx) {
+		var podcast struct {
+			ID primitive.ObjectID `bson:"_id"`
+		}
+		if err := podcastCursor.Decode(&podcast); err == nil {
+			podcastIDs = append(podcastIDs, podcast.ID)
+		}
+	}
+
+	if len(podcastIDs) == 0 {
+		return []models.Episode{}, nil
+	}
+
+	// Search episodes in public podcasts
+	filter := bson.M{
+		"podcast_id":   bson.M{"$in": podcastIDs},
+		"is_published": true,
+		"$or": []bson.M{
+			{"title": primitive.Regex{Pattern: query, Options: "i"}},
+			{"description": primitive.Regex{Pattern: query, Options: "i"}},
+		},
+	}
+
+	opts := options.Find().
+		SetLimit(int64(limit)).
+		SetSort(bson.D{{Key: "published_at", Value: -1}})
+
+	cursor, err := s.db.Database.Collection("episodes").Find(ctx, filter, opts)
+	if err != nil {
+		return nil, fmt.Errorf("episode search failed: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var episodes []models.Episode
+	if err = cursor.All(ctx, &episodes); err != nil {
+		return nil, fmt.Errorf("failed to decode episodes: %w", err)
+	}
+
+	return episodes, nil
+}
+
+// CreatePodcast creates a new podcast for authenticated user
+func (s *PodcastService) CreatePodcast(ctx context.Context, tenantID string, req *models.CreatePodcastRequest) (*models.Podcast, error) {
+	tenantObjectID, err := primitive.ObjectIDFromHex(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid tenant ID: %w", err)
+	}
+
+	// Generate slug from title
+	slug := generateSlugFromTitle(req.Title)
+
+	// Check if slug exists for this tenant
+	existingCount, err := s.db.Database.Collection("podcasts").CountDocuments(ctx, bson.M{
+		"tenant_id": tenantObjectID,
+		"slug":      slug,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to check existing podcasts: %w", err)
+	}
+
+	if existingCount > 0 {
+		slug = fmt.Sprintf("%s-%d", slug, time.Now().Unix())
+	}
+
+	podcast := &models.Podcast{
+		ID:               primitive.NewObjectID(),
+		TenantID:         tenantObjectID,
+		Title:            req.Title,
+		Slug:             slug,
+		Description:      req.Description,
+		ShortDescription: req.ShortDescription,
+		Category:         req.Category,
+		Language:         req.Language,
+		Website:          req.Website,
+		IsPublic:         req.IsPublic,
+		Featured:         false, // Only admins can set featured
+		EpisodeCount:     0,
+		CreatedAt:        time.Now(),
+		UpdatedAt:        time.Now(),
+	}
+
+	_, err = s.db.Database.Collection("podcasts").InsertOne(ctx, podcast)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create podcast: %w", err)
+	}
+
+	return podcast, nil
+}
+
+// GetUserPodcasts returns podcasts for authenticated user's tenant
+func (s *PodcastService) GetUserPodcasts(ctx context.Context, tenantID string) ([]models.Podcast, error) {
+	tenantObjectID, err := primitive.ObjectIDFromHex(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid tenant ID: %w", err)
+	}
+
+	cursor, err := s.db.Database.Collection("podcasts").Find(ctx, bson.M{"tenant_id": tenantObjectID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to find podcasts: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var podcasts []models.Podcast
+	if err = cursor.All(ctx, &podcasts); err != nil {
+		return nil, fmt.Errorf("failed to decode podcasts: %w", err)
+	}
+
+	return podcasts, nil
+}
+
+// Helper methods
+
+func (s *PodcastService) getLatestEpisode(ctx context.Context, podcastID primitive.ObjectID) (*models.Episode, error) {
+	var episode models.Episode
+	opts := options.FindOne().SetSort(bson.D{{Key: "episode_number", Value: -1}})
+	
+	err := s.db.Database.Collection("episodes").FindOne(ctx, bson.M{
+		"podcast_id":   podcastID,
+		"is_published": true,
+	}, opts).Decode(&episode)
+	
+	if err != nil {
+		return nil, err
+	}
+	
+	return &episode, nil
+}
+
+func generateSlugFromTitle(title string) string {
+	// Simple slug generation
+	slug := strings.ToLower(title)
+	slug = strings.ReplaceAll(slug, " ", "-")
+	// Remove special characters (basic implementation)
+	var result strings.Builder
+	for _, r := range slug {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			result.WriteRune(r)
+		}
+	}
+	return result.String()
+}

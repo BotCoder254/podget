@@ -1,0 +1,275 @@
+// API base configuration
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+
+class ApiClient {
+  constructor() {
+    this.baseURL = API_BASE_URL;
+    this.token = null;
+  }
+
+  setAuthToken(token) {
+    this.token = token;
+  }
+
+  clearAuthToken() {
+    this.token = null;
+  }
+
+  async request(endpoint, options = {}) {
+    const url = `${this.baseURL}${endpoint}`;
+    const config = {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      credentials: 'include', // Include cookies for refresh token
+      ...options,
+    };
+
+    // Get token from instance or localStorage if not set
+    let token = this.token;
+    if (!token) {
+      token = localStorage.getItem('accessToken');
+    }
+
+    if (token && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    try {
+      const response = await fetch(url, config);
+      
+      if (!response.ok) {
+        // Try to get error details from response
+        let errorData;
+        try {
+          errorData = await response.json();
+        } catch {
+          errorData = { error: `HTTP ${response.status}` };
+        }
+
+        // Create error with status and details
+        const error = new Error(errorData.error || errorData.message || `HTTP ${response.status}`);
+        error.status = response.status;
+        error.details = errorData.details;
+        
+        throw error;
+      }
+
+      return await response.json();
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  // GET request
+  get(endpoint, params = {}) {
+    const url = new URL(endpoint, this.baseURL);
+    Object.keys(params).forEach(key => 
+      params[key] && url.searchParams.append(key, params[key])
+    );
+    
+    return this.request(url.pathname + url.search);
+  }
+
+  // POST request
+  post(endpoint, data) {
+    return this.request(endpoint, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // PUT request
+  put(endpoint, data) {
+    return this.request(endpoint, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // DELETE request
+  delete(endpoint) {
+    return this.request(endpoint, {
+      method: 'DELETE',
+    });
+  }
+
+  // Upload file
+  upload(endpoint, formData) {
+    return this.request(endpoint, {
+      method: 'POST',
+      body: formData,
+      headers: {
+        // Don't set Content-Type for FormData, let browser set it
+      },
+    });
+  }
+}
+
+export const apiClient = new ApiClient();
+
+// Dashboard API methods
+export const dashboardApi = {
+  // Get dashboard summary metrics
+  getSummary: () => apiClient.get('/v1/dashboard/summary'),
+  
+  // Get plays trend data
+  getPlaysTrend: (days = 30) => apiClient.get('/v1/dashboard/plays-trend', { days }),
+  
+  // Get feedback trend data  
+  getFeedbackTrend: (days = 30) => apiClient.get('/v1/dashboard/feedback-trend', { days }),
+  
+  // Get top episodes
+  getTopEpisodes: (limit = 5) => apiClient.get('/v1/dashboard/top-episodes', { limit }),
+};
+
+// Podcast API methods
+export const podcastApi = {
+  // Get user's podcasts
+  getUserPodcasts: () => apiClient.get('/v1/podcasts'),
+  
+  // Create a new podcast
+  createPodcast: (podcastData) => apiClient.post('/v1/podcasts', podcastData),
+  
+  // Get a specific podcast
+  getPodcast: (id) => apiClient.get(`/v1/podcasts/${id}`),
+  
+  // Update podcast
+  updatePodcast: (id, podcastData) => apiClient.put(`/v1/podcasts/${id}`, podcastData),
+  
+  // Delete podcast
+  deletePodcast: (id) => apiClient.delete(`/v1/podcasts/${id}`),
+  
+  // Get public podcasts
+  getPublicPodcasts: (params = {}) => apiClient.get('/public/podcasts', params),
+};
+
+// Upload API methods
+export const uploadApi = {
+  // Get presigned URL for upload
+  getPresignedUrl: (type, options = {}) => {
+    const params = { type, ...options };
+    return apiClient.post('/v1/uploads/presign?' + new URLSearchParams(params));
+  },
+  
+  // Upload audio file with progress tracking
+  uploadAudio: (file, options = {}) => {
+    return new Promise((resolve, reject) => {
+      // First get presigned URL
+      uploadApi.getPresignedUrl('audio', {
+        filename: file.name,
+        fileSize: file.size
+      })
+      .then(response => {
+        console.log('Presign response:', response);
+        const { uploadUrl, s3Key } = response.data;
+        
+        if (!uploadUrl || !s3Key) {
+          reject(new Error('Invalid presign response: missing uploadUrl or s3Key'));
+          return;
+        }
+        
+        // Upload with progress tracking
+        const xhr = new XMLHttpRequest();
+        
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable && options.onUploadProgress) {
+            options.onUploadProgress({
+              loaded: e.loaded,
+              total: e.total
+            });
+          }
+        });
+        
+        xhr.addEventListener('load', () => {
+          console.log('Upload response status:', xhr.status);
+          console.log('Upload response:', xhr.responseText);
+          
+          if (xhr.status >= 200 && xhr.status < 300) {
+            // Parse the response to get any additional info
+            try {
+              const responseData = JSON.parse(xhr.responseText);
+              console.log('Upload successful:', responseData);
+            } catch (e) {
+              console.log('Upload successful (no JSON response)');
+            }
+            resolve({ s3Key, url: uploadUrl, uploadedSize: file.size });
+          } else {
+            reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.responseText}`));
+          }
+        });
+        
+        xhr.addEventListener('error', (e) => {
+          console.error('Upload error:', e);
+          reject(new Error('Upload failed: Network error'));
+        });
+        
+        xhr.addEventListener('timeout', () => {
+          reject(new Error('Upload failed: Request timeout'));
+        });
+        
+        xhr.open('PUT', uploadUrl);
+        // Set content type (Content-Length is set automatically by browser)
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        
+        console.log('Starting upload:', {
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type,
+          uploadUrl: uploadUrl
+        });
+        
+        xhr.send(file); // Send raw file for direct upload
+      })
+      .catch(error => {
+        console.error('Presign error:', error);
+        reject(error);
+      });
+    });
+  },
+  
+  // Upload file to presigned URL
+  uploadFile: (url, file) => {
+    return fetch(url, {
+      method: 'PUT',
+      body: file,
+      headers: {
+        'Content-Type': file.type,
+      },
+    });
+  },
+};
+
+// Episode API methods  
+export const episodeApi = {
+  // Create a new episode
+  createEpisode: (podcastId, episodeData) => 
+    apiClient.post(`/v1/podcasts/${podcastId}/episodes`, episodeData),
+  
+  // Get episodes for a podcast
+  getPodcastEpisodes: (podcastId, includeUnpublished = false) => 
+    apiClient.get(`/v1/podcasts/${podcastId}/episodes`, { 
+      include_unpublished: includeUnpublished 
+    }),
+  
+  // Get a specific episode
+  getEpisode: (episodeId) => apiClient.get(`/v1/episodes/${episodeId}`),
+  
+  // Update episode
+  updateEpisode: (episodeId, episodeData) => 
+    apiClient.put(`/v1/episodes/${episodeId}`, episodeData),
+  
+  // Delete episode
+  deleteEpisode: (episodeId) => apiClient.delete(`/v1/episodes/${episodeId}`),
+  
+  // Publish episode
+  publishEpisode: (episodeId) => apiClient.post(`/v1/episodes/${episodeId}/publish`),
+  
+  // Record play event
+  recordPlay: (episodeId, position = 0, duration = 0) => 
+    apiClient.post(`/v1/episodes/${episodeId}/play`, {}, { 
+      position, 
+      duration 
+    }),
+};
