@@ -21,6 +21,8 @@ import EpisodePlayer from './pages/EpisodePlayer';
 import Library from './pages/Library';
 import DiscoverPage from './pages/DiscoverPage';
 import SearchPage from './pages/SearchPage';
+import PodcastAnalytics from './pages/PodcastAnalytics';
+import EpisodeAnalytics from './pages/EpisodeAnalytics';
 
 // Create a client
 const queryClient = new QueryClient({
@@ -139,6 +141,23 @@ function App() {
                 <Layout>
                   <EpisodePlayer />
                 </Layout>
+              } />
+              
+              {/* Analytics Routes */}
+              <Route path="/podcasts/:podcastId/analytics" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <PodcastAnalytics />
+                  </Layout>
+                </ProtectedRoute>
+              } />
+              
+              <Route path="/episodes/:episodeId/analytics" element={
+                <ProtectedRoute>
+                  <Layout>
+                    <EpisodeAnalytics />
+                  </Layout>
+                </ProtectedRoute>
               } />
             </Routes>
 

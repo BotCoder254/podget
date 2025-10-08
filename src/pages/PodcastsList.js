@@ -33,7 +33,18 @@ const staggerContainer = {
 };
 
 // Podcast Card Component
-const PodcastCard = ({ podcast, isLoading = false }) => {
+const PodcastCard = ({ podcast, subscriberCount, isLoading = false }) => {
+  const [showMenu, setShowMenu] = React.useState(false);
+  
+  // Close menu when clicking outside
+  React.useEffect(() => {
+    const handleClickOutside = () => setShowMenu(false);
+    if (showMenu) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [showMenu]);
+  
   if (isLoading) {
     return (
       <motion.div
@@ -103,7 +114,7 @@ const PodcastCard = ({ podcast, isLoading = false }) => {
               <div className="flex items-center space-x-4 mt-3 text-xs sm:text-sm text-gray-500 dark:text-gray-400">
                 <div className="flex items-center space-x-1">
                   <Users size={14} />
-                  <span>{podcast.followerCount || 0} followers</span>
+                  <span>{subscriberCount || 0} subscribers</span>
                 </div>
                 
                 <div className="flex items-center space-x-1">
@@ -129,12 +140,19 @@ const PodcastCard = ({ podcast, isLoading = false }) => {
 
             {/* Action Button */}
             <div className="relative ml-2">
-              <button className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowMenu(!showMenu);
+                }}
+                className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+              >
                 <MoreVertical size={16} className="text-gray-600 dark:text-gray-400" />
               </button>
               
-              {/* Quick Actions (show on hover) */}
-              <div className="absolute right-0 top-10 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 w-48 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none group-hover:pointer-events-auto z-10">
+              {/* Quick Actions (show on click) */}
+              {showMenu && (
+                <div className="absolute right-0 top-10 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 w-48 z-10">
                 <Link
                   to={`/podcasts/${podcast.id}/episodes`}
                   className="flex items-center space-x-3 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
@@ -166,7 +184,8 @@ const PodcastCard = ({ podcast, isLoading = false }) => {
                   <Edit size={16} />
                   <span>Edit Podcast</span>
                 </Link>
-              </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -207,6 +226,17 @@ const PodcastsList = () => {
     queryKey: ['user-podcasts'],
     queryFn: podcastApi.getUserPodcasts,
     staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  // Extract podcast IDs for subscriber count query
+  const podcastIds = userPodcasts?.data?.map(p => p.id) || [];
+
+  // Fetch subscriber counts for all podcasts
+  const { data: subscriberCounts } = useQuery({
+    queryKey: ['podcast-subscriber-counts', podcastIds],
+    queryFn: () => podcastApi.getSubscriberCounts(podcastIds),
+    enabled: podcastIds.length > 0,
+    staleTime: 2 * 60 * 1000, // 2 minutes (more frequent updates)
   });
 
   return (
@@ -253,7 +283,11 @@ const PodcastsList = () => {
           ) : userPodcasts?.data?.length > 0 ? (
             // Actual podcasts
             userPodcasts.data.map((podcast) => (
-              <PodcastCard key={podcast.id || podcast._id} podcast={podcast} />
+              <PodcastCard 
+                key={podcast.id || podcast._id} 
+                podcast={podcast} 
+                subscriberCount={subscriberCounts?.data?.[podcast.id] || 0}
+              />
             ))
           ) : (
             // Empty state

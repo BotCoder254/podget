@@ -325,6 +325,12 @@ export const subscriptionApi = {
   unsubscribe: (podcastId) =>
     apiClient.delete(`/v1/podcasts/${podcastId}/subscribe`),
   
+  // Get subscriber counts for multiple podcasts
+  getSubscriberCounts: (podcastIds) => {
+    const idsParam = Array.isArray(podcastIds) ? podcastIds.join(',') : podcastIds;
+    return apiClient.get(`/v1/podcasts/subscriber-counts?ids=${encodeURIComponent(idsParam)}`);
+  },
+  
   // Get user subscriptions (their library)
   getUserSubscriptions: () =>
     apiClient.get('/v1/users/subscriptions'),

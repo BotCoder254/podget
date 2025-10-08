@@ -151,6 +151,7 @@ func main() {
 			// Subscription management
 			podcasts.POST("/:id/subscribe", podcastHandler.SubscribeToPodcast)
 			podcasts.DELETE("/:id/subscribe", podcastHandler.UnsubscribeFromPodcast)
+			podcasts.GET("/subscriber-counts", podcastHandler.GetPodcastSubscriberCounts)
 
 			// Episode management for a podcast
 			podcasts.GET("/:id/episodes", episodeHandler.GetPodcastEpisodes)

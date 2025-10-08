@@ -3,6 +3,7 @@ package handlers
 import (
 	"log"
 	"net/http"
+	"strings"
 
 	"podget-backend/internal/middleware"
 	"podget-backend/internal/models"
@@ -295,4 +296,33 @@ func (h *PodcastHandler) GetUserSubscriptions(c *gin.Context) {
 			"total": len(subscriptions),
 		},
 	})
+}
+
+// GetPodcastSubscriberCounts handles getting subscriber counts for multiple podcasts
+func (h *PodcastHandler) GetPodcastSubscriberCounts(c *gin.Context) {
+	// Get podcast IDs from query parameters (comma-separated)
+	idsParam := c.Query("ids")
+	if idsParam == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Podcast IDs are required"})
+		return
+	}
+
+	podcastIDs := strings.Split(idsParam, ",")
+	if len(podcastIDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "At least one podcast ID is required"})
+		return
+	}
+
+	// Trim whitespace from IDs
+	for i, id := range podcastIDs {
+		podcastIDs[i] = strings.TrimSpace(id)
+	}
+
+	counts, err := h.podcastService.GetMultiplePodcastSubscriberCounts(c.Request.Context(), podcastIDs)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get subscriber counts"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": counts})
 }

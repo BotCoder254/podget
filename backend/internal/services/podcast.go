@@ -428,6 +428,92 @@ func (s *PodcastService) GetUserSubscriptions(ctx context.Context, userID string
 	return subscriptions, nil
 }
 
+// GetPodcastSubscriberCount returns the number of subscribers for a podcast
+func (s *PodcastService) GetPodcastSubscriberCount(ctx context.Context, podcastID string) (int64, error) {
+	podcastObjID, err := primitive.ObjectIDFromHex(podcastID)
+	if err != nil {
+		return 0, fmt.Errorf("invalid podcast ID: %w", err)
+	}
+
+	count, err := s.db.Database.Collection("podcast_subscriptions").CountDocuments(ctx, bson.M{
+		"podcast_id": podcastObjID,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to count subscribers: %w", err)
+	}
+
+	return count, nil
+}
+
+// GetMultiplePodcastSubscriberCounts returns subscriber counts for multiple podcasts
+func (s *PodcastService) GetMultiplePodcastSubscriberCounts(ctx context.Context, podcastIDs []string) (map[string]int64, error) {
+	if len(podcastIDs) == 0 {
+		return make(map[string]int64), nil
+	}
+
+	// Convert string IDs to ObjectIDs
+	objIDs := make([]primitive.ObjectID, 0, len(podcastIDs))
+	idMapping := make(map[primitive.ObjectID]string)
+	
+	for _, id := range podcastIDs {
+		objID, err := primitive.ObjectIDFromHex(id)
+		if err != nil {
+			continue // Skip invalid IDs
+		}
+		objIDs = append(objIDs, objID)
+		idMapping[objID] = id
+	}
+
+	if len(objIDs) == 0 {
+		return make(map[string]int64), nil
+	}
+
+	// Aggregate to count subscribers for each podcast
+	pipeline := []bson.M{
+		{
+			"$match": bson.M{
+				"podcast_id": bson.M{"$in": objIDs},
+			},
+		},
+		{
+			"$group": bson.M{
+				"_id":   "$podcast_id",
+				"count": bson.M{"$sum": 1},
+			},
+		},
+	}
+
+	cursor, err := s.db.Database.Collection("podcast_subscriptions").Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, fmt.Errorf("failed to aggregate subscriber counts: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	result := make(map[string]int64)
+	
+	for cursor.Next(ctx) {
+		var doc struct {
+			ID    primitive.ObjectID `bson:"_id"`
+			Count int64              `bson:"count"`
+		}
+		if err := cursor.Decode(&doc); err != nil {
+			continue
+		}
+		if originalID, exists := idMapping[doc.ID]; exists {
+			result[originalID] = doc.Count
+		}
+	}
+
+	// Ensure all requested podcasts have an entry (even if 0)
+	for _, id := range podcastIDs {
+		if _, exists := result[id]; !exists {
+			result[id] = 0
+		}
+	}
+
+	return result, nil
+}
+
 // GetAllPublicPodcasts returns all public podcasts with pagination and filtering
 func (s *PodcastService) GetAllPublicPodcasts(ctx context.Context, limit, offset int, category, sort string) ([]models.PodcastSummaryDTO, error) {
 	if limit <= 0 || limit > 50 {
