@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, User, Mic } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 const AuthPage = () => {
   const [isLogin, setIsLogin] = useState(true);
@@ -15,7 +16,17 @@ const AuthPage = () => {
   });
   const [loading, setLoading] = useState(false);
 
-  const { login, register } = useAuth();
+  const { login, register, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Redirect authenticated users
+  useEffect(() => {
+    if (isAuthenticated) {
+      const from = location.state?.from?.pathname || '/dashboard';
+      navigate(from, { replace: true });
+    }
+  }, [isAuthenticated, navigate, location]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -27,11 +38,9 @@ const AuthPage = () => {
           email: formData.email,
           password: formData.password
         });
-        toast.success('Welcome back!', {
-          position: 'top-right',
-          autoClose: 3000,
-          hideProgressBar: false,
-        });
+        // Don't show toast here - let the useEffect handle navigation
+        const from = location.state?.from?.pathname || '/dashboard';
+        navigate(from, { replace: true });
       } else {
         await register({
           email: formData.email,
@@ -39,11 +48,8 @@ const AuthPage = () => {
           displayName: formData.displayName,
           initialPodcastName: formData.initialPodcastName || undefined
         });
-        toast.success('Account created successfully!', {
-          position: 'top-right',
-          autoClose: 3000,
-          hideProgressBar: false,
-        });
+        // Don't show toast here - let the useEffect handle navigation
+        navigate('/dashboard', { replace: true });
       }
     } catch (error) {
       console.error('Auth error:', error);
@@ -108,9 +114,9 @@ const AuthPage = () => {
         initial={{ opacity: 0, x: 50 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.8 }}
-        className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-white dark:bg-gray-900"
+        className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-white dark:bg-gray-900"
       >
-        <div className="w-full max-w-md space-y-8">
+        <div className="w-full max-w-md space-y-6 sm:space-y-8">
           {/* Logo for Mobile */}
           <div className="lg:hidden flex items-center justify-center space-x-3 mb-8">
             <div className="w-10 h-10 bg-primary-500 rounded-xl flex items-center justify-center">

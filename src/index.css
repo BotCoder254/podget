@@ -122,3 +122,24 @@ code {
 .animate-slide-down {
   animation: slideDown 0.3s ease-out;
 }
+
+/* Mobile-first responsive utilities */
+@media (max-width: 640px) {
+  .container {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+/* Safe area for mobile devices */
+.safe-area-pb {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Mobile touch targets */
+@media (hover: none) {
+  button, .clickable {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { subscriptionApi, episodeApi } from '../services/api';
 import { useAudio } from '../context/AudioContext';
+import FollowButton from '../components/ui/FollowButton';
 
 const Library = () => {
   const navigate = useNavigate();
@@ -40,6 +41,18 @@ const Library = () => {
     retry: 2
   });
 
+  // Debug subscriptions data
+  React.useEffect(() => {
+    if (subscriptions?.data) {
+      console.log('Subscriptions data:', subscriptions.data);
+      subscriptions.data.forEach((podcast, index) => {
+        if (!podcast.id) {
+          console.warn(`Podcast at index ${index} missing ID:`, podcast);
+        }
+      });
+    }
+  }, [subscriptions]);
+
   // Fetch latest episodes from subscribed podcasts
   const { data: latestEpisodes, isLoading: episodesLoading } = useQuery({
     queryKey: ['subscriptions-latest-episodes'],
@@ -47,15 +60,38 @@ const Library = () => {
       if (!subscriptions?.data?.length) return [];
       
       // Get latest episodes from each subscribed podcast
-      const episodePromises = subscriptions.data.slice(0, 10).map(podcast => 
-        episodeApi.getPodcastEpisodes(podcast.id, false)
-          .then(response => response.data?.[0])
-          .catch(() => null)
-      );
+      const episodePromises = subscriptions.data.slice(0, 10).map(async (podcast) => {
+        try {
+          // Make sure we have a valid podcast ID
+          if (!podcast.id) {
+            console.warn('Podcast missing ID:', podcast);
+            return null;
+          }
+          
+          const response = await episodeApi.getPodcastEpisodes(podcast.id, false);
+          const episodes = response.data || response.episodes || [];
+          
+          // Return the latest episode with podcast info attached
+          if (episodes.length > 0) {
+            return {
+              ...episodes[0],
+              podcast: {
+                id: podcast.id,
+                title: podcast.title,
+                artworkUrl: podcast.artworkUrl
+              }
+            };
+          }
+          return null;
+        } catch (error) {
+          console.error(`Failed to fetch episodes for podcast ${podcast.id}:`, error);
+          return null;
+        }
+      });
       
       const episodes = await Promise.all(episodePromises);
       return episodes.filter(Boolean).sort((a, b) => 
-        new Date(b.publishedAt) - new Date(a.publishedAt)
+        new Date(b.publishedAt || b.createdAt) - new Date(a.publishedAt || a.createdAt)
       );
     },
     enabled: subscriptions?.data?.length > 0,
@@ -93,17 +129,36 @@ const Library = () => {
     });
   };
 
-  const sortedPodcasts = subscriptions?.data ? [...subscriptions.data].sort((a, b) => {
-    switch (sortBy) {
-      case 'alphabetical':
-        return a.title.localeCompare(b.title);
-      case 'episodes':
-        return (b.episodeCount || 0) - (a.episodeCount || 0);
-      case 'recent':
-      default:
-        return new Date(b.subscribedAt || b.createdAt) - new Date(a.subscribedAt || a.createdAt);
+  const handlePodcastClick = (podcast) => {
+    if (!podcast.id) {
+      console.error('Cannot navigate: Podcast ID is missing', podcast);
+      toast.error('Unable to open podcast. Please try again.');
+      return;
     }
-  }) : [];
+    navigate(`/podcasts/${podcast.id}/episodes`);
+  };
+
+  // Debug log to check subscription data structure
+  React.useEffect(() => {
+    if (subscriptions?.data) {
+      console.log('Subscriptions data:', subscriptions.data);
+    }
+  }, [subscriptions]);
+
+  const sortedPodcasts = subscriptions?.data ? 
+    [...subscriptions.data]
+      .filter(podcast => podcast && podcast.id) // Only include podcasts with valid IDs
+      .sort((a, b) => {
+        switch (sortBy) {
+          case 'alphabetical':
+            return a.title.localeCompare(b.title);
+          case 'episodes':
+            return (b.episodeCount || 0) - (a.episodeCount || 0);
+          case 'recent':
+          default:
+            return new Date(b.subscribedAt || b.createdAt) - new Date(a.subscribedAt || a.createdAt);
+        }
+      }) : [];
 
   // Loading state
   if (isLoading) {
@@ -263,28 +318,28 @@ const Library = () => {
             : 'space-y-4'
           }
         `}>
-          {sortedPodcasts.map((podcast) => (
+          {sortedPodcasts.map((podcast, index) => (
             <motion.div
-              key={podcast.id}
+              key={podcast.id || `podcast-${index}`}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className={`
                 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow cursor-pointer
                 ${viewMode === 'list' ? 'flex items-center p-4 space-x-4' : 'p-6'}
               `}
-              onClick={() => navigate(`/podcasts/${podcast.id}/episodes`)}
+              onClick={() => handlePodcastClick(podcast)}
             >
               {/* Podcast artwork */}
               <div className={viewMode === 'list' ? 'flex-shrink-0' : 'mb-4'}>
                 <img
-                  src={podcast.artworkUrl || '/default-podcast.png'}
+                  src={podcast.artworkUrl || 'https://via.placeholder.com/400x400/f3f4f6/6b7280?text=Podcast'}
                   alt={podcast.title}
                   className={`
-                    object-cover rounded-lg
+                    object-cover rounded-lg bg-gray-100 dark:bg-gray-700
                     ${viewMode === 'list' ? 'w-16 h-16' : 'w-full h-48 mx-auto'}
                   `}
                   onError={(e) => {
-                    e.target.src = '/default-podcast.png';
+                    e.target.src = 'https://via.placeholder.com/400x400/f3f4f6/6b7280?text=Podcast';
                   }}
                 />
               </div>
@@ -320,16 +375,11 @@ const Library = () => {
 
                   {viewMode === 'grid' && (
                     <div className="flex items-center space-x-2">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          // Handle unsubscribe
-                        }}
-                        className="p-1 text-gray-400 hover:text-red-500 transition-colors"
-                        title="Unsubscribe"
-                      >
-                        <Bookmark className="w-4 h-4 fill-current" />
-                      </button>
+                      <FollowButton 
+                        podcastId={podcast.id}
+                        size="sm"
+                        variant="icon-only"
+                      />
                     </div>
                   )}
                 </div>
@@ -337,16 +387,11 @@ const Library = () => {
 
               {viewMode === 'list' && (
                 <div className="flex items-center space-x-2">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // Handle unsubscribe
-                    }}
-                    className="p-2 text-gray-400 hover:text-red-500 transition-colors"
-                    title="Unsubscribe"
-                  >
-                    <Bookmark className="w-5 h-5 fill-current" />
-                  </button>
+                  <FollowButton 
+                    podcastId={podcast.id}
+                    size="md"
+                    variant="icon-only"
+                  />
                 </div>
               )}
             </motion.div>
@@ -354,7 +399,7 @@ const Library = () => {
         </div>
 
         {/* Latest Episodes Section */}
-        {!showLatestOnly && subscriptions.data.length > 0 && (
+        {!showLatestOnly && subscriptions?.data?.length > 0 && (
           <div className="mt-12">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
@@ -373,12 +418,59 @@ const Library = () => {
                 <Loader2 className="w-6 h-6 animate-spin text-blue-500 mx-auto mb-2" />
                 <p className="text-gray-600 dark:text-gray-400 text-sm">Loading latest episodes...</p>
               </div>
+            ) : latestEpisodes && latestEpisodes.length > 0 ? (
+              <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 divide-y divide-gray-200 dark:divide-gray-700">
+                {latestEpisodes.slice(0, 5).map((episode) => (
+                  <div key={episode.id} className="p-4 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                    <div className="flex items-center space-x-4">
+                      {/* Episode artwork */}
+                      <div className="flex-shrink-0">
+                        <img
+                          src={episode.podcast?.artworkUrl || 'https://via.placeholder.com/400x400/f3f4f6/6b7280?text=Episode'}
+                          alt={episode.title}
+                          className="w-12 h-12 rounded-lg object-cover bg-gray-100 dark:bg-gray-700"
+                          onError={(e) => {
+                            e.target.src = 'https://via.placeholder.com/400x400/f3f4f6/6b7280?text=Episode';
+                          }}
+                        />
+                      </div>
+
+                      {/* Episode info */}
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                          {episode.title}
+                        </h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                          {episode.podcast?.title}
+                        </p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                          {formatDate(episode.publishedAt || episode.createdAt)}
+                        </p>
+                      </div>
+
+                      {/* Play button */}
+                      <div className="flex-shrink-0">
+                        <button
+                          onClick={() => handlePlayEpisode(episode, episode.podcast)}
+                          className="p-2 bg-primary-500 hover:bg-primary-600 text-white rounded-full transition-colors"
+                        >
+                          {currentEpisode?.id === episode.id && playerState === PLAYER_STATES.PLAYING ? (
+                            <Pause className="w-4 h-4" />
+                          ) : (
+                            <Play className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : (
               <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                 <div className="text-center py-8 text-gray-500 dark:text-gray-400">
                   <Bell className="w-12 h-12 mx-auto mb-4" />
-                  <p>Latest episodes from your subscriptions will appear here</p>
-                  <p className="text-sm mt-2">Check back soon for new content!</p>
+                  <p>No recent episodes from your subscriptions</p>
+                  <p className="text-sm mt-2">Subscribe to more podcasts to see latest episodes here!</p>
                 </div>
               </div>
             )}

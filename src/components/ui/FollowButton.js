@@ -23,7 +23,23 @@ const FollowButton = ({
     retry: 1
   });
 
-  const isSubscribed = subscriptions?.data?.some(sub => sub.id === podcastId) || false;
+  // Check subscription with multiple possible ID fields
+  const isSubscribed = React.useMemo(() => {
+    if (!subscriptions?.data || !podcastId) return false;
+    
+    console.log(`[FollowButton] Checking subscription for podcastId: ${podcastId}`);
+    console.log('[FollowButton] Available subscriptions:', subscriptions.data.map(sub => ({ id: sub.id, _id: sub._id, title: sub.title })));
+    
+    const found = subscriptions.data.some(sub => 
+      sub.id === podcastId || 
+      sub._id === podcastId || 
+      (typeof sub.id === 'object' && sub.id.toString() === podcastId) ||
+      (typeof sub._id === 'object' && sub._id.toString() === podcastId)
+    );
+    
+    console.log(`[FollowButton] Is subscribed: ${found}`);
+    return found;
+  }, [subscriptions?.data, podcastId]);
 
   // Subscribe mutation
   const subscribeMutation = useMutation({
@@ -33,8 +49,13 @@ const FollowButton = ({
       toast.success('Added to your library!');
     },
     onError: (error) => {
-      if (error.message?.includes('already subscribed')) {
-        toast.info('Already in your library');
+      console.error('[FollowButton] Subscribe error:', error);
+      if (error.response?.status === 409 || 
+          error.message?.includes('already subscribed') || 
+          error.message?.includes('Already subscribed to this podcast')) {
+        // User is already subscribed, refresh the subscription data
+        queryClient.invalidateQueries(['user-subscriptions']);
+        toast.info('You have already subscribed to this podcast');
       } else {
         toast.error('Failed to add to library');
       }

@@ -368,22 +368,42 @@ func (s *PodcastService) GetUserSubscriptions(ctx context.Context, userID string
 			"$unwind": "$podcast",
 		},
 		{
+			"$lookup": bson.M{
+				"from": "episodes",
+				"let":  bson.M{"podcastId": "$podcast._id"},
+				"pipeline": []bson.M{
+					{
+						"$match": bson.M{
+							"$expr": bson.M{
+								"$and": []bson.M{
+									{"$eq": []interface{}{"$podcast_id", "$$podcastId"}},
+									{"$eq": []interface{}{"$is_published", true}},
+								},
+							},
+						},
+					},
+					{"$count": "total"},
+				},
+				"as": "episodeStats",
+			},
+		},
+		{
 			"$project": bson.M{
-				"_id":              "$podcast._id",
-				"title":            "$podcast.title",
-				"slug":             "$podcast.slug",
-				"description":      "$podcast.description",
-				"short_description": "$podcast.short_description",
-				"artwork_url":      "$podcast.artwork_url",
-				"category":         "$podcast.category",
-				"episode_count":    "$podcast.episode_count",
-				"created_at":       "$podcast.created_at",
-				"subscribed_at":    "$created_at",
+				"id":                bson.M{"$toString": "$podcast_id"},
+				"title":             bson.M{"$arrayElemAt": []interface{}{"$podcast.title", 0}},
+				"slug":              bson.M{"$arrayElemAt": []interface{}{"$podcast.slug", 0}},
+				"description":       bson.M{"$arrayElemAt": []interface{}{"$podcast.description", 0}},
+				"shortDescription":  bson.M{"$arrayElemAt": []interface{}{"$podcast.short_description", 0}},
+				"artworkUrl":        bson.M{"$arrayElemAt": []interface{}{"$podcast.artwork_url", 0}},
+				"category":          bson.M{"$arrayElemAt": []interface{}{"$podcast.category", 0}},
+				"episodeCount":      bson.M{"$ifNull": []interface{}{bson.M{"$arrayElemAt": []interface{}{"$episodeStats.total", 0}}, 0}},
+				"createdAt":         bson.M{"$arrayElemAt": []interface{}{"$podcast.created_at", 0}},
+				"subscribedAt":      "$created_at",
 			},
 		},
 		{
 			"$sort": bson.M{
-				"subscribed_at": -1,
+				"subscribedAt": -1,
 			},
 		},
 	}
@@ -397,6 +417,12 @@ func (s *PodcastService) GetUserSubscriptions(ctx context.Context, userID string
 	var subscriptions []models.PodcastSummaryDTO
 	if err = cursor.All(ctx, &subscriptions); err != nil {
 		return nil, fmt.Errorf("failed to decode subscriptions: %w", err)
+	}
+
+	// Debug logging
+	fmt.Printf("[DEBUG] GetUserSubscriptions returned %d subscriptions\n", len(subscriptions))
+	for i, sub := range subscriptions {
+		fmt.Printf("[DEBUG] Subscription %d: ID='%s', Title='%s'\n", i, sub.ID, sub.Title)
 	}
 
 	return subscriptions, nil

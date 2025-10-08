@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
 import { 
   Play, 
   Pause, 
@@ -192,9 +193,11 @@ const PersistentPlayer = () => {
     PLAYBACK_SPEEDS 
   } = useAudio();
 
+  const location = useLocation();
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
 
-  if (!showPlayer || !currentEpisode) return null;
+  // Don't show player on auth pages or if no episode is loaded
+  if (!showPlayer || !currentEpisode || location.pathname === '/auth') return null;
 
   const isPlaying = playerState === PLAYER_STATES.PLAYING;
   const isLoading = playerState === PLAYER_STATES.LOADING;
@@ -249,26 +252,26 @@ const PersistentPlayer = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="p-4"
+            className="p-2 sm:p-4"
           >
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2 sm:space-x-4">
               {/* Artwork thumbnail */}
               <div className="flex-shrink-0">
                 <img
                   src={currentEpisode.artwork || currentPodcast?.artwork || '/default-podcast.png'}
                   alt={currentEpisode.title}
-                  className="w-12 h-12 rounded-lg object-cover"
+                  className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg object-cover"
                 />
               </div>
 
               {/* Episode info and progress */}
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-1 sm:mb-2">
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                    <h4 className="text-xs sm:text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
                       {currentEpisode.title}
                     </h4>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate hidden sm:block">
                       {currentPodcast?.title}
                     </p>
                   </div>
@@ -287,7 +290,7 @@ const PersistentPlayer = () => {
                   buffered={buffered}
                   chapters={chapters}
                   onSeek={actions.seek}
-                  className="mb-2"
+                  className="mb-1 sm:mb-2"
                 />
 
                 <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
@@ -297,40 +300,40 @@ const PersistentPlayer = () => {
               </div>
 
               {/* Playback controls */}
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-1 sm:space-x-2">
                 <button
                   onClick={() => actions.skipBackward(15)}
-                  className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+                  className="p-1.5 sm:p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors hidden sm:block"
                   disabled={isLoading}
                 >
-                  <SkipBack className="w-5 h-5" />
+                  <SkipBack className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
 
                 <button
                   onClick={isPlaying ? actions.pause : actions.play}
                   disabled={isLoading}
-                  className="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-full transition-colors disabled:opacity-50"
+                  className="p-2 sm:p-3 bg-primary-500 hover:bg-primary-600 text-white rounded-full transition-colors disabled:opacity-50"
                 >
                   {isLoading ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
                   ) : isPlaying ? (
-                    <Pause className="w-5 h-5" />
+                    <Pause className="w-4 h-4 sm:w-5 sm:h-5" />
                   ) : (
-                    <Play className="w-5 h-5" />
+                    <Play className="w-4 h-4 sm:w-5 sm:h-5" />
                   )}
                 </button>
 
                 <button
                   onClick={() => actions.skipForward(30)}
-                  className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+                  className="p-1.5 sm:p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors hidden sm:block"
                   disabled={isLoading}
                 >
-                  <SkipForward className="w-5 h-5" />
+                  <SkipForward className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
               </div>
 
-              {/* Action buttons */}
-              <div className="flex items-center space-x-2">
+              {/* Action buttons - Hidden on mobile for space */}
+              <div className="hidden lg:flex items-center space-x-2">
                 <SpeedControl
                   currentRate={playbackRate}
                   onRateChange={actions.setPlaybackRate}

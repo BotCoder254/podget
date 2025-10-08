@@ -64,7 +64,7 @@ const Layout = ({ children }) => {
         className={`transition-all duration-300 ${
           hideNavigation 
             ? '' 
-            : `${sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-80'} lg:pt-16 pb-20 lg:pb-6`
+            : `${sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-80'} lg:pt-16 pb-32 lg:pb-20`
         }`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
