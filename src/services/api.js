@@ -115,13 +115,13 @@ export const dashboardApi = {
   getSummary: () => apiClient.get('/v1/dashboard/summary'),
   
   // Get plays trend data
-  getPlaysTrend: (days = 30) => apiClient.get('/v1/dashboard/plays-trend', { days }),
+  getPlaysTrend: (days = 30) => apiClient.get(`/v1/dashboard/plays-trend?days=${days}`),
   
   // Get feedback trend data  
-  getFeedbackTrend: (days = 30) => apiClient.get('/v1/dashboard/feedback-trend', { days }),
+  getFeedbackTrend: (days = 30) => apiClient.get(`/v1/dashboard/feedback-trend?days=${days}`),
   
   // Get top episodes
-  getTopEpisodes: (limit = 5) => apiClient.get('/v1/dashboard/top-episodes', { limit }),
+  getTopEpisodes: (limit = 5) => apiClient.get(`/v1/dashboard/top-episodes?limit=${limit}`),
 };
 
 // Podcast API methods

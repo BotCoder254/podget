@@ -44,7 +44,11 @@ func RequireAuth(authService *services.AuthService) gin.HandlerFunc {
 
 		// Set user info in context
 		c.Set("user_id", claims.UserID)
-		c.Set("tenant_id", claims.TenantID)
+		
+		// Only set tenant_id if it's not empty
+		if claims.TenantID != "" {
+			c.Set("tenant_id", claims.TenantID)
+		}
 
 		c.Next()
 	}

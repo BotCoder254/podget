@@ -106,6 +106,7 @@ func main() {
 			dashboard.GET("/plays-trend", dashboardHandler.GetPlaysTrend)
 			dashboard.GET("/feedback-trend", dashboardHandler.GetFeedbackTrend)
 			dashboard.GET("/top-episodes", dashboardHandler.GetTopEpisodes)
+			dashboard.GET("/test-auth", dashboardHandler.TestAuth)
 		}
 
 		// Upload management (authenticated routes)
