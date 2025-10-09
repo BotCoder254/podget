@@ -5,6 +5,7 @@ class ApiClient {
   constructor() {
     this.baseURL = API_BASE_URL;
     this.token = null;
+    this.refreshCallbacks = []; // Callbacks to notify when token is refreshed
   }
 
   setAuthToken(token) {
@@ -15,7 +16,23 @@ class ApiClient {
     this.token = null;
   }
 
-  async request(endpoint, options = {}) {
+  // Add callback for token refresh events
+  onTokenRefresh(callback) {
+    this.refreshCallbacks.push(callback);
+  }
+
+  // Notify all callbacks when token is refreshed
+  notifyTokenRefresh(tokenData) {
+    this.refreshCallbacks.forEach(callback => {
+      try {
+        callback(tokenData);
+      } catch (error) {
+        console.error('Error in token refresh callback:', error);
+      }
+    });
+  }
+
+  async request(endpoint, options = {}, retryCount = 0) {
     const url = `${this.baseURL}${endpoint}`;
     const config = {
       headers: {
@@ -34,12 +51,56 @@ class ApiClient {
 
     if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
+      console.log('Adding auth header to request:', endpoint, 'Token:', token.substring(0, 20) + '...');
+    } else if (!token) {
+      console.log('No token available for request:', endpoint);
     }
 
     try {
       const response = await fetch(url, config);
       
       if (!response.ok) {
+        // Handle 401 (token expired) - try to refresh token and retry
+        if (response.status === 401 && retryCount === 0 && token) {
+          console.log('Token expired, attempting refresh...');
+          try {
+            // Try to refresh token
+            const refreshResponse = await fetch(`${this.baseURL}/auth/refresh`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+            });
+
+            if (refreshResponse.ok) {
+              const refreshData = await refreshResponse.json();
+              const newToken = refreshData.accessToken;
+              
+              // Update token in localStorage and instance
+              localStorage.setItem('accessToken', newToken);
+              if (refreshData.user) {
+                localStorage.setItem('user', JSON.stringify(refreshData.user));
+              }
+              this.setAuthToken(newToken);
+
+              // Notify callbacks about token refresh
+              this.notifyTokenRefresh(refreshData);
+
+              console.log('Token refresh successful, retrying original request...');
+              
+              // Retry the original request with new token
+              return this.request(endpoint, options, retryCount + 1);
+            }
+          } catch (refreshError) {
+            console.error('Token refresh failed:', refreshError);
+            // Clear invalid tokens
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('user');
+            this.clearAuthToken();
+          }
+        }
+
         // Try to get error details from response
         let errorData;
         try {
@@ -106,6 +167,62 @@ class ApiClient {
       headers: {
         // Don't set Content-Type for FormData, let browser set it
       },
+    });
+  }
+
+  // Public request (without auth header)
+  async publicRequest(endpoint, options = {}) {
+    const url = `${this.baseURL}${endpoint}`;
+    const config = {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      credentials: 'include', // Include cookies for refresh token
+      ...options,
+    };
+
+    // Don't add authorization header for public requests
+
+    try {
+      const response = await fetch(url, config);
+      
+      if (!response.ok) {
+        // Try to get error details from response
+        let errorData;
+        try {
+          errorData = await response.json();
+        } catch {
+          errorData = { error: `HTTP ${response.status}` };
+        }
+        
+        throw new Error(errorData.error || `Request failed: ${response.status}`);
+      }
+
+      // Handle non-JSON responses
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        return await response.json();
+      } else {
+        return await response.text();
+      }
+    } catch (error) {
+      console.error('Public API request failed:', error);
+      throw error;
+    }
+  }
+
+  // Public GET request
+  publicGet(endpoint, params = {}) {
+    const url = new URL(endpoint, this.baseURL);
+    Object.keys(params).forEach(key => {
+      if (params[key] !== undefined && params[key] !== null) {
+        url.searchParams.append(key, params[key]);
+      }
+    });
+    
+    return this.publicRequest(url.pathname + url.search, {
+      method: 'GET',
     });
   }
 }

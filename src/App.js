@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 import PersistentPlayer from './components/ui/PersistentPlayer';
 import LandingPage from './pages/LandingPage';
+import HomePage from './pages/HomePage';
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
 import PodcastsList from './pages/PodcastsList';
@@ -45,9 +46,15 @@ function App() {
               <div className="App">
               <Routes>
               {/* Public Routes */}
-              <Route path="/" element={
+              <Route path="/landing" element={
                 <Layout>
                   <LandingPage />
+                </Layout>
+              } />
+              
+              <Route path="/" element={
+                <Layout>
+                  <HomePage />
                 </Layout>
               } />
               

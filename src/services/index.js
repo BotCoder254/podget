@@ -141,5 +141,52 @@ export const searchService = {
   }
 };
 
+// Home service for dashboard widgets
+export const homeService = {
+  // Get continue listening episodes (requires auth)
+  async getContinueListening() {
+    return apiClient.get('/v1/users/me/continue');
+  },
+
+  // Get recently published episodes (public)
+  async getRecentlyPublished() {
+    return apiClient.publicGet('/v1/episodes', { 
+      sort: 'published_at', 
+      order: 'desc', 
+      limit: 9 
+    });
+  },
+
+  // Get trending podcasts (public)
+  async getTrendingPodcasts() {
+    return apiClient.publicGet('/v1/podcasts/trending');
+  },
+
+  // Get user subscriptions (requires auth)
+  async getUserSubscriptions() {
+    return apiClient.get('/v1/users/me/subscriptions');
+  },
+
+  // Get recent feedback (requires auth)
+  async getRecentFeedback() {
+    return apiClient.get('/v1/feedback/recent', { limit: 5 });
+  },
+
+  // Get categories (public)
+  async getCategories() {
+    return apiClient.publicGet('/v1/categories');
+  },
+
+  // Get latest episode for a podcast (requires auth for now)
+  async getLatestEpisode(podcastId) {
+    const response = await apiClient.get(`/v1/podcasts/${podcastId}/episodes`, {
+      sort: 'published_at',
+      order: 'desc',
+      limit: 1
+    });
+    return response.data?.[0];
+  }
+};
+
 // Export subscription API from api.js
 export { subscriptionApi } from './api';

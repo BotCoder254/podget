@@ -372,3 +372,70 @@ type EpisodeSearchResult struct {
 	PublishedAt  string  `json:"publishedAt"`
 	Score        float64 `json:"score"`
 }
+
+// Home page widget models
+
+// ContinueListeningEpisode represents an episode in continue listening widget
+type ContinueListeningEpisode struct {
+	ID               string  `json:"id"`
+	Title            string  `json:"title"`
+	PodcastTitle     string  `json:"podcastTitle"`
+	PodcastID        string  `json:"podcastId"`
+	ArtworkUrl       string  `json:"artworkUrl"`
+	PodcastArtwork   string  `json:"podcastArtwork"`
+	AudioUrl         string  `json:"audioUrl"`
+	LastPosition     float64 `json:"lastPosition"`
+	Duration         float64 `json:"duration"`
+	UpdatedAt        string  `json:"updatedAt"`
+}
+
+// RecentEpisode represents an episode in recently published widget
+type RecentEpisode struct {
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	PodcastTitle     string `json:"podcastTitle"`
+	PodcastID        string `json:"podcastId"`
+	ArtworkUrl       string `json:"artworkUrl"`
+	PodcastArtwork   string `json:"podcastArtwork"`
+	AudioUrl         string `json:"audioUrl"`
+	PublishedAt      string `json:"publishedAt"`
+	Duration         int    `json:"duration"`
+}
+
+// TrendingPodcast represents a podcast in trending widget
+type TrendingPodcast struct {
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	ArtworkUrl   string `json:"artworkUrl"`
+	EpisodeCount int    `json:"episodeCount"`
+	PlaysCount   int64  `json:"playsCount"`
+}
+
+// UserSubscription represents a user subscription with additional data
+type UserSubscription struct {
+	ID                string `json:"id"`
+	Title             string `json:"title"`
+	ArtworkUrl        string `json:"artworkUrl"`
+	EpisodeCount      int    `json:"episodeCount"`
+	NewEpisodesCount  int    `json:"newEpisodesCount"`
+	LastCheckedAt     string `json:"lastCheckedAt"`
+}
+
+// RecentFeedback represents recent feedback for feedback highlights widget
+type RecentFeedback struct {
+	ID           string `json:"id"`
+	EpisodeID    string `json:"episodeId"`
+	EpisodeTitle string `json:"episodeTitle"`
+	Rating       int    `json:"rating"`
+	Comment      string `json:"comment"`
+	UserName     string `json:"userName"`
+	CreatedAt    string `json:"createdAt"`
+}
+
+// Category represents a podcast category for discovery
+type Category struct {
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+	TextColor string `json:"textColor"`
+	Count     int    `json:"count"`
+}

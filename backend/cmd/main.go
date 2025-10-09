@@ -40,6 +40,7 @@ func main() {
 	rssService := services.NewRSSService(db.Database, podcastService, episodeService)
 	dashboardService := services.NewDashboardService(db.Database)
 	searchService := services.NewSearchService(db)
+	homeService := services.NewHomeService(db, podcastService)
 
 	// Ensure search indexes are created
 	if err := searchService.EnsureSearchIndexes(context.Background()); err != nil {
@@ -54,6 +55,7 @@ func main() {
 	dashboardHandler := handlers.NewDashboardHandler(dashboardService)
 	uploadHandler := handlers.NewUploadHandler()
 	searchHandler := handlers.NewSearchHandler(searchService)
+	homeHandler := handlers.NewHomeHandler(homeService)
 
 	// Initialize Gin router
 	r := gin.Default()
@@ -89,6 +91,11 @@ func main() {
 		public.GET("/search/podcasts", publicHandler.SearchPodcasts)
 		public.GET("/search/episodes", publicHandler.SearchEpisodes)
 	}
+
+	// Public home page widget routes (no auth required)
+	r.GET("/v1/episodes", homeHandler.GetRecentlyPublished)
+	r.GET("/v1/podcasts/trending", homeHandler.GetTrendingPodcasts)
+	r.GET("/v1/categories", homeHandler.GetCategories)
 
 	// Simple RSS feed route for external consumption
 	r.GET("/r/:id.xml", publicHandler.GetSimpleRSSFeed)
@@ -162,7 +169,12 @@ func main() {
 		users := v1.Group("/users")
 		{
 			users.GET("/subscriptions", podcastHandler.GetUserSubscriptions)
+			users.GET("/me/continue", homeHandler.GetContinueListening)
+			users.GET("/me/subscriptions", homeHandler.GetUserSubscriptions)
 		}
+
+		// Podcast specific routes
+		podcasts.GET("/:id/episodes/latest", homeHandler.GetLatestEpisode)
 
 		// Episode management (direct episode access)
 		episodes := v1.Group("/episodes")
@@ -178,8 +190,9 @@ func main() {
 		}
 		
 		// Feedback management
-		feedback := v1.Group("/feedback", middleware.RequireAuth(authService))
+		feedback := v1.Group("/feedback")
 		{
+			feedback.GET("/recent", homeHandler.GetRecentFeedback)
 			feedback.POST("/:id/reply", episodeHandler.ReplyToComment)
 			feedback.POST("/:id/flag", episodeHandler.FlagComment)
 		}

@@ -31,23 +31,32 @@ export const AuthProvider = ({ children }) => {
             ...userData
           });
           
-          console.log('Auth initialized with token:', token ? 'Present' : 'Missing');
-          
-          // Attempt to refresh token to ensure it's still valid
-          try {
-            await authService.refreshToken();
-          } catch (refreshError) {
-            console.log('Token refresh failed, user needs to log in again');
-            logout();
-          }
+          console.log('Auth initialized with token:', token ? token.substring(0, 20) + '...' : 'Missing');
         } catch (error) {
           console.error('Error parsing stored user data:', error);
           logout();
         }
+      } else {
+        console.log('No stored token or user data found');
       }
       
       setLoading(false);
     };
+
+    // Listen for automatic token refreshes from the API client
+    const handleTokenRefresh = (tokenData) => {
+      setUser(prev => ({
+        ...prev,
+        token: tokenData.accessToken,
+        ...tokenData.user
+      }));
+      console.log('Auth context updated with refreshed token');
+    };
+
+    // Import API client and set up listener
+    import('../services/api').then(({ apiClient }) => {
+      apiClient.onTokenRefresh(handleTokenRefresh);
+    });
 
     initializeAuth();
   }, []);

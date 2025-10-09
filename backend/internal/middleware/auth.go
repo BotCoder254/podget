@@ -9,6 +9,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 // RequireAuth is middleware that requires valid JWT authentication
 func RequireAuth(authService *services.AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -32,17 +39,18 @@ func RequireAuth(authService *services.AuthService) gin.HandlerFunc {
 			return
 		}
 
-		// Validate token
-		claims, err := authService.ValidateAccessToken(parts[1])
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Invalid or expired token",
-			})
-			c.Abort()
-			return
-		}
-
-		// Set user info in context
+	// Validate token
+	claims, err := authService.ValidateAccessToken(parts[1])
+	if err != nil {
+		// Log the error for debugging
+		println("Token validation failed for token:", parts[1][:min(20, len(parts[1]))]+"...", "Error:", err.Error())
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Invalid or expired token",
+			"details": err.Error(),
+		})
+		c.Abort()
+		return
+	}		// Set user info in context
 		c.Set("user_id", claims.UserID)
 		
 		// Only set tenant_id if it's not empty
